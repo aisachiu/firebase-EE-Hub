@@ -42,7 +42,11 @@ import {
   manageCohortMilestoneAssignments,
   listCohortMilestoneArchives,
   restoreCohortMilestoneAssignment,
+  resetCohortPathway,
+  previewCohortAssignments,
+  applyCohortAssignments,
   saveCohortMilestone,
+  setCohortMilestonesDueTime,
   saveCohortPhase,
   saveCohortPlanAnchor,
   seedCohortPathway,
@@ -135,7 +139,11 @@ export async function dispatch(app: App, method: string, args: unknown[]): Promi
     case 'saveCohortPhase': return saveCohortPhase(app, args[0], (args[1] || {}) as any, args[2]);
     case 'deleteCohortPhase': return deleteCohortPhase(app, args[0], args[1]);
     case 'saveCohortMilestone': return saveCohortMilestone(app, args[0], (args[1] || {}) as any, args[2]);
+    case 'setCohortMilestonesDueTime': return setCohortMilestonesDueTime(app, args[0], args[1], args[2]);
     case 'deleteCohortMilestone': return deleteCohortMilestone(app, args[0], args[1]);
+    case 'resetCohortPathway': return resetCohortPathway(app, args[0]);
+    case 'previewCohortAssignments': return previewCohortAssignments(app, args[0], args[1], args[2], args[3]);
+    case 'applyCohortAssignments': return applyCohortAssignments(app, args[0], args[1], args[2], args[3], args[4]);
     case 'previewCohortMilestoneAssignments': return previewCohortMilestoneAssignments(app, args[0], args[1]);
     case 'manageCohortMilestoneAssignments': return manageCohortMilestoneAssignments(app, args[0], args[1], args[2], args[3], args[4]);
     case 'listCohortMilestoneArchives': return listCohortMilestoneArchives(app, args[0]);

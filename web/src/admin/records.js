@@ -28,7 +28,7 @@ import {
 } from '../shared/tables.js';
 
 export function listingDialogKind(kind) {
-  return kind === 'admin-record' || kind === 'notice-rule' || kind === 'cohort-token' || kind === 'assignment-anchor' || kind === 'pathway-anchor' || kind === 'milestone-management' || kind === 'allocation-data' || kind === 'allocation-interdisciplinary' || kind === 'allocation-undo' || kind === 'allocation-suggestion-note';
+  return kind === 'admin-record' || kind === 'notice-rule' || kind === 'cohort-token' || kind === 'assignment-anchor' || kind === 'pathway-anchor' || kind === 'pathway-due-time' || kind === 'pathway-reset' || kind === 'cohort-assignments' || kind === 'milestone-management' || kind === 'allocation-data' || kind === 'allocation-interdisciplinary' || kind === 'allocation-undo' || kind === 'allocation-suggestion-note';
 }
 
 export function adminDialogKind() {
@@ -495,7 +495,7 @@ export function fieldMarkup(field, value, editing) {
     }).join('');
     return `<div class="field wide"><label>${escapeHtml(label)}</label><div class="check-grid" role="group" aria-label="${escapeHtml(label)}">${boxes || '<span class="muted">Add active subjects under Admin → Subjects.</span>'}</div></div>`;
   }
-  const inputType = ['text', 'email', 'url', 'number', 'date'].indexOf(field.type) >= 0 ? field.type : 'text';
+  const inputType = ['text', 'email', 'url', 'number', 'date', 'time'].indexOf(field.type) >= 0 ? field.type : 'text';
   const formatted = escapeHtml(formatValue(currentValue));
   const control = field.type === 'textarea'
     ? `<textarea data-field="${escapeHtml(name)}" ${required} ${disabled}>${formatted}</textarea>`

@@ -20,6 +20,7 @@ import {
   WordSample,
   wordsTypedSince,
   wordSamplesChanged,
+  weeklyEditStreak,
 } from './docAnalyticsPure';
 import { findPlacement, staffStudentContext } from './roster';
 import { COLLECTIONS } from './schema';
@@ -65,6 +66,7 @@ export interface EssayAnalytics {
   opens?: number | null;
   lastEdit?: string;
   streak?: number | null;
+  weeklyStreak?: number | null;
   revisionsLoaded?: boolean;
   months?: { column: number; label: string }[];
   days?: { date: string; count: number; level: number; future: boolean }[];
@@ -209,14 +211,14 @@ export function essayDriveFromApi(api: EssayApi): EssayDrive {
             supportsAllDrives: true,
           });
         } catch (error) {
-          if (!stamps.length) throw asHub(error, 'Edit history could not be read.');
-          break;
+          throw asHub(error, 'Edit history could not be read.');
         }
         (response.data.revisions || []).forEach((row) => {
           if (row.modifiedTime) stamps.push(String(row.modifiedTime));
         });
         token = response.data.nextPageToken ? String(response.data.nextPageToken) : '';
         if (!token) break;
+        if (page === 9 || stamps.length >= 2000) throw new HubError('Edit history is too large to load completely.');
       }
       return stamps;
     },
@@ -319,6 +321,7 @@ export async function collectEssayAnalytics(input: {
     opens: null,
     lastEdit: file.modifiedTime || '',
     streak: revisionsLoaded ? editStreak(activeDays, todayKey) : null,
+    weeklyStreak: revisionsLoaded ? weeklyEditStreak(activeDays, todayKey) : null,
     revisionsLoaded,
     months: heatmap.months,
     days: heatmap.days,

@@ -10,11 +10,13 @@ import {
   restoreCohortMilestoneAssignment,
   getPathwayPlan,
   saveCohortMilestone,
+  setCohortMilestonesDueTime,
   saveCohortPhase,
   saveCohortPlanAnchor,
   seedCohortPathway,
 } from './cohortPathway';
 import { getStaffHome } from './journey';
+import { dispatch } from './dispatch';
 import { planSweep } from './notificationsPure';
 import { HubUser } from './permissions';
 import { readPhases, readTemplates } from './roster';
@@ -173,6 +175,85 @@ test('a cohort without its own set still reads the template', async () => {
   const templates = await readTemplates(appFor(store, coordinator), '2027');
   assert.deepEqual(phases.map((phase) => phase.phaseId), ['topic', 'research']);
   assert.equal(templates.find((item) => item.milestoneId === 'm1')?.offsetDays, 80);
+});
+
+test('cohort member list reports allocation-active students using allocation eligibility rules', async () => {
+  const store = new MemoryStore();
+  await seedTemplate(store);
+  await store.setMember('2027', 'active@example.edu', { StudentId: ' ACTIVE@example.edu ', eeActive: ' y ' });
+  await store.setMember('2027', 'inactive@example.edu', { StudentId: 'inactive@example.edu', eeActive: false });
+  await store.setMember('2027', 'missing@example.edu', { StudentId: 'missing@example.edu', eeActive: '' });
+  const result = await dispatch(appFor(store, coordinator), 'getCohortMembersForAdmin', ['2027']) as { allocationActiveStudentIds: string[]; records: Doc[] };
+  assert.deepEqual(result.allocationActiveStudentIds.sort(), ['active@example.edu', 'missing@example.edu', student.email].sort());
+  assert.equal(result.records.length, 4);
+});
+
+test('cohort due time dispatch validates access and selections and reports partial progress', async () => {
+  const store = new MemoryStore();
+  await seedTemplate(store);
+  const app = appFor(store, coordinator);
+  await seedCohortPathway(app, '2027', { kind: 'template' }, '2027-12-01');
+  const calls: string[] = [];
+  const fullStore = app.store;
+  fullStore.setCohortMilestoneDueTime = async (_cohort, id, time) => {
+    calls.push(`${id}:${time}`);
+    if (id === 'anchor') throw new Error('simulated batch failure');
+    return 3;
+  };
+  await assert.rejects(setCohortMilestonesDueTime(appFor(store, student), '2027', ['m1'], '10:00'), /Access denied/);
+  await assert.rejects(setCohortMilestonesDueTime(app, '2027', ['m1', 'missing'], '10:00'), /no longer exists/);
+  await assert.rejects(setCohortMilestonesDueTime(app, '2027', ['m1', 'm1'], '10:00'), /more than once/);
+  await assert.rejects(setCohortMilestonesDueTime(app, '2027', ['m1'], '24:00'), /DueTime/);
+  assert.deepEqual(calls, []);
+  await assert.rejects(dispatch(app, 'setCohortMilestonesDueTime', ['2027', ['m1', 'anchor'], '10:00']), /1 of 2 milestones completed.*simulated batch failure/);
+  assert.deepEqual(calls, ['m1:10:00', 'anchor:10:00']);
+  const result = await dispatch(app, 'setCohortMilestonesDueTime', ['2027', ['m1'], '']);
+  assert.deepEqual(result, { milestones: 1, assignments: 3 });
+  assert.deepEqual(calls, ['m1:10:00', 'anchor:10:00', 'm1:']);
+});
+
+test('reset dispatch requires admin and a seeded cohort', async () => {
+  const store = new MemoryStore();
+  await seedTemplate(store);
+  const app = appFor(store, coordinator);
+  await assert.rejects(dispatch(appFor(store, student), 'resetCohortPathway', ['2027']), /Access denied/);
+  await assert.rejects(dispatch(app, 'resetCohortPathway', ['2027']), /Create this cohort/);
+  await seedCohortPathway(app, '2027', { kind: 'template' }, '2027-12-01');
+  app.store.resetCohortPathway = async (cohort, actor) => {
+    assert.equal(cohort, '2027');
+    assert.equal(actor, coordinator.email);
+    await store.set(COLLECTIONS.cohorts, cohort, { ...await store.get(COLLECTIONS.cohorts, cohort), PathwaySeeded: false, PlanAnchor: '' });
+    store.phases[cohort] = {};
+    store.milestones[cohort] = {};
+    return { archived: 2, milestones: 2, phases: 2 };
+  };
+  assert.deepEqual(await dispatch(app, 'resetCohortPathway', ['2027']), { archived: 2, milestones: 2, phases: 2 });
+  const plan = await getPathwayPlan(app, { mode: 'cohort', cohortId: '2027' });
+  assert.equal(plan.seeded, false);
+  assert.ok(plan.sources.some((source) => source.kind === 'template'));
+  assert.deepEqual(plan.milestones.records, []);
+});
+
+test('assignment preview and apply require admin, valid selections and a reviewed signature', async () => {
+  const store = new MemoryStore();
+  await seedTemplate(store);
+  const app = appFor(store, coordinator);
+  await seedCohortPathway(app, '2027', { kind: 'template' }, '2027-12-01');
+  const calls: unknown[][] = [];
+  app.store.reconcileCohortAssignments = async (...args) => {
+    calls.push(args);
+    return { created: 1, restored: 0, updated: 0, unchanged: 0, fallbackAnchors: 1, signature: 'a'.repeat(64) };
+  };
+  await assert.rejects(dispatch(appFor(store, student), 'previewCohortAssignments', ['2027', [student.email], ['m1'], 'missing']), /Access denied/);
+  await assert.rejects(dispatch(app, 'previewCohortAssignments', ['2027', [student.email, student.email], ['m1'], 'missing']), /Duplicate/);
+  await assert.rejects(dispatch(app, 'previewCohortAssignments', ['2027', [student.email], ['m1'], 'other']), /assignment mode/);
+  await assert.rejects(dispatch(app, 'applyCohortAssignments', ['2027', [student.email], ['m1'], 'missing', 'invalid']), /Preview assignments/);
+  assert.equal(calls.length, 0);
+  await dispatch(app, 'previewCohortAssignments', ['2027', [student.email], ['m1'], 'missing']);
+  await dispatch(app, 'applyCohortAssignments', ['2027', [student.email], ['m1'], 'missing', 'a'.repeat(64)]);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0][5], undefined);
+  assert.equal(calls[1][5], 'a'.repeat(64));
 });
 
 test('seeding a cohort copies the template onto a new anchor and leaves the template alone', async () => {

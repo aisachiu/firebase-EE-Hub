@@ -9,7 +9,7 @@ import { publishedFormIds } from './forms';
 import { listAddedSupervisorTodos, supervisorOwnedMilestones } from './supervisorTodos';
 import { loadReflectionNotes } from './reflectionNotes';
 import { readStudentPageFlags } from './studentPages';
-import { dateOnlyValue, HubError, normalizeEmail, text } from './util';
+import { dateOnlyValue, HubError, milestoneDeadline, normalizeEmail, text } from './util';
 
 function sessionNotesFrom(events: { type: string; taskId: string; milestoneId: string; comment: string; at: string; actor: string }[]) {
   return events
@@ -40,8 +40,11 @@ export async function getStudentHome(app: App) {
   if (user.role !== 'student') return deny(app, user, 'VIEW_STUDENT_HOME', 'Student access required.');
   const placement = await findCurrentPlacement(app, user.email) || { cohortId: '', displayName: user.displayName, email: user.email, studentEmail: user.email, subject: '', supervisorId: '', hrm: '', anchor: '', folder: '', doc: '', rppf: '', poster: '', surname: '', firstName: '', studentNumber: '' };
   const phases = await readPhases(app, placement.cohortId);
-  const templates = orderTemplates(await readTemplates(app, placement.cohortId), phases);
-  const items = await getStudentActionItems(app, user.email, user);
+  const templates = orderTemplates(await readTemplates(app, placement.cohortId), phases).map((template) => ({
+    ...template,
+    canUpdateStatus: !!placement.cohortId && canCompleteMilestone(user, user.email, template.mOwner, template.type, placement),
+  }));
+  const items = await getStudentActionItems(app, user.email, user, placement);
   const events = await readEvents(app, [user.email]);
   const returned = latestReturned(events);
   items.forEach((item) => { item.returnedComment = returned[item.TaskId] ? returned[item.TaskId].comment : ''; });
@@ -81,6 +84,7 @@ function summarize(student: any, items: any[], templates: any[], returned: Recor
   let behind = 0;
   let returnedCount = 0;
   let latest = '';
+  let latestOwner = '';
   const waiting: { taskId: string; title: string; templateId: string; type: string }[] = [];
   const segments: string[] = [];
   const dues: string[] = [];
@@ -90,8 +94,9 @@ function summarize(student: any, items: any[], templates: any[], returned: Recor
     const item = byTemplate[template.milestoneId];
     const status = item ? item.status : 'Pending';
     const due = item && item.due ? dueTime(item.due) : NaN;
-    const overdue = status !== 'Completed' && !isNaN(due) && due < today;
-    if (status === 'Completed') { done += 1; latest = template.title; }
+    const deadline = item && item.due && item.dueTime ? milestoneDeadline(item.due, item.dueTime) : null;
+    const overdue = status !== 'Completed' && (deadline ? deadline.getTime() < Date.now() : !isNaN(due) && due < today);
+    if (status === 'Completed') { done += 1; latest = template.title; latestOwner = template.mOwner; }
     else if (priorComplete) currentPhase = template.phase;
     if (overdue) behind += 1;
     const segment = status === 'Completed' ? 'd' : (status === 'In Progress' ? 'p' : (overdue ? 'l' : 'o'));
@@ -125,6 +130,7 @@ function summarize(student: any, items: any[], templates: any[], returned: Recor
     behind,
     phaseId: currentPhase,
     latestTitle: latest,
+    latestOwner,
     segments: segments.join(''),
     dues,
     returned: returnedCount,
@@ -136,6 +142,7 @@ function summarize(student: any, items: any[], templates: any[], returned: Recor
       title: item.title || '',
       status: item.status || 'Pending',
       due: item.due ? String(item.due).slice(0, 10) : '',
+      dueTime: item.dueTime || '',
     })),
   };
 }
@@ -228,7 +235,7 @@ export async function getStaffHome(app: App, cohortId: unknown, viewAs: unknown)
 function staffViewLabel(view: string, canUpdate: boolean) {
   if (view === 'coordinator') return canUpdate ? 'Coordinator · you can update every milestone' : 'Coordinator';
   if (view === 'lead') return 'EE Lead';
-  if (view === 'supervisor') return canUpdate ? 'Supervisor · you can update every milestone' : 'Supervisor · you can update milestones you own';
+  if (view === 'supervisor') return canUpdate ? 'Supervisor · you can update every milestone' : 'Supervisor · you can update student and supervisor milestones';
   return 'Staff browse · read only';
 }
 
@@ -244,11 +251,14 @@ export async function getStaffStudentHome(app: App, studentEmail: unknown, cohor
   }
   const context = await staffStudentContext(app, user, email, cohort, 'VIEW_STAFF_STUDENT', viewAs);
   const phases = await readPhases(app, cohort);
-  const templates = orderTemplates(await readTemplates(app, cohort), phases);
-  const items = await getStudentActionItems(app, context.email, user);
+  const canUpdateAll = staffMayUpdateAllMilestones(user, context.roster, context.view);
+  const templates = orderTemplates(await readTemplates(app, cohort), phases).map((template) => ({
+    ...template,
+    canUpdateStatus: !!canUpdateAll || (context.view !== 'staff' && canCompleteMilestone(user, context.email, template.mOwner, template.type, context.roster)),
+  }));
+  const items = await getStudentActionItems(app, context.email, user, context.roster);
   const events = await readEvents(app, [context.email]);
   const returned = latestReturned(events);
-  const canUpdateAll = staffMayUpdateAllMilestones(user, context.roster, context.view);
   items.forEach((item) => {
     item.returnedComment = returned[item.TaskId] ? returned[item.TaskId].comment : '';
     if (item.CreatorType === 'Student') {
