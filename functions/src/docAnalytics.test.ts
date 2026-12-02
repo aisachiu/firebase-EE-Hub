@@ -18,6 +18,7 @@ import {
   editStreak,
   mondayOnOrBefore,
   rememberWordSample,
+  weeklyEditStreak,
   wordsTypedSince,
 } from './docAnalyticsPure';
 import { DRIVE_DOCUMENT_MIME, RECONNECT, WRONG_ACCOUNT } from './drive';
@@ -195,6 +196,16 @@ test('heatmap levels, streaks, and month labels follow edit days', () => {
   assert.equal(buildEditHeatmap({}, '2026-10-16').days.length, DOC_HEATMAP_WEEKS * 7);
 });
 
+test('weekly streak counts consecutive edited Monday–Sunday weeks with current-week grace', () => {
+  const today = '2027-01-04';
+  assert.equal(weeklyEditStreak(['2027-01-04', '2027-01-01', '2026-12-27'], today), 3);
+  assert.equal(weeklyEditStreak(['2027-01-01', '2026-12-27'], today), 2);
+  assert.equal(weeklyEditStreak(['2026-12-27'], today), 0);
+  assert.equal(weeklyEditStreak(['2027-01-04', '2026-12-27'], today), 1);
+  assert.equal(weeklyEditStreak(['2027-01-05'], today), 0);
+  assert.equal(weeklyEditStreak([], today), 0);
+});
+
 test('word deltas use the nearest earlier sample and keep the first reading of a day', () => {
   const now = NOW.getTime();
   const samples = [
@@ -249,6 +260,7 @@ test('a student read uses the assigned Drive account and the saved document, the
   assert.equal(stats.wordCount, 4);
   assert.equal(stats.title, 'Jamie Wong EE');
   assert.equal(stats.streak, 2);
+  assert.equal(stats.weeklyStreak, 1);
   assert.equal(stats.opens, null);
   assert.equal(stats.wordsDay, null);
   assert.equal(stats.wordsHint, 'Daily and weekly word changes appear after this document is checked again on a later day.');
@@ -376,6 +388,7 @@ test('a document the assigned account cannot open returns no history, and a fail
   assert.equal(stats.wordCount, 2);
   assert.equal(stats.revisionsLoaded, false);
   assert.equal(stats.streak, null);
+  assert.equal(stats.weeklyStreak, null);
   assert.equal(stats.days && stats.days.length, DOC_HEATMAP_WEEKS * 7);
 
   const pdf = driveFor(studentEmail, { mimeType: 'application/pdf', text: 'should not export' });
@@ -415,6 +428,23 @@ test('Drive revision pages and a rejected credential stay on the API adapter', a
   assert.deepEqual(await drive.listRevisionTimes(FILE_ID), ['2026-10-15T00:00:00.000Z', '2026-10-16T00:00:00.000Z']);
   assert.equal((calls[0].options as { responseType?: string }).responseType, 'text');
   assert.equal((calls[2].args as { pageToken?: string }).pageToken, 'next');
+
+  const interrupted = essayDriveFromApi({
+    ...api,
+    revisions: { list: async (args: Record<string, unknown>) => {
+      if (!args.pageToken) return { data: { nextPageToken: 'next', revisions: [{ modifiedTime: '2026-10-15T00:00:00.000Z' }] } };
+      throw new Error('Second page failed');
+    } },
+  });
+  const partial = await collectEssayAnalytics({ fileId: FILE_ID, drive: interrupted, log: memoryLog().log, now: NOW, timeZone: 'UTC' });
+  assert.equal(partial.revisionsLoaded, false);
+  assert.equal(partial.weeklyStreak, null);
+
+  const truncated = essayDriveFromApi({
+    ...api,
+    revisions: { list: async () => ({ data: { nextPageToken: 'next', revisions: [{ modifiedTime: '2026-10-15T00:00:00.000Z' }] } }) },
+  });
+  await assert.rejects(truncated.listRevisionTimes(FILE_ID), /too large to load completely/);
 
   const expired = Object.assign(new Error('Invalid Credentials'), { response: { status: 401, data: { error: { message: 'Invalid Credentials' } } } });
   const denied = essayDriveFromApi({

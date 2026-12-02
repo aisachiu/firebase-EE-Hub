@@ -98,6 +98,10 @@ export function renderEssayStats(stats) {
     ? '—'
     : (Number(stats.streak) === 1 ? '1 day' : formatCount(stats.streak) + (Number(stats.streak) ? ' days' : ''));
   const streakClass = Number(stats.streak) > 0 ? ' streak' : '';
+  const weeklyStreak = stats.weeklyStreak === null || stats.weeklyStreak === undefined
+    ? '—'
+    : (Number(stats.weeklyStreak) === 1 ? '1 week' : formatCount(stats.weeklyStreak) + (Number(stats.weeklyStreak) ? ' weeks' : ''));
+  const weeklyStreakClass = Number(stats.weeklyStreak) > 0 ? ' streak' : '';
   const hint = stats.wordsHint ? `<p class="muted doc-hint">${escapeHtml(stats.wordsHint)}</p>` : '';
   const days = stats.days || [];
   const weeks = days.length ? Math.ceil(days.length / 7) : 0;
@@ -117,7 +121,7 @@ export function renderEssayStats(stats) {
       <div class="doc-stat" title="Change since about one day ago"><b>${formatWordDelta(stats.wordsDay)}</b><span>Words, last day</span></div>
       <div class="doc-stat" title="Change since about one week ago"><b>${formatWordDelta(stats.wordsWeek)}</b><span>Words, last week</span></div>
       <div class="doc-stat${streakClass}" title="Days in a row with at least one edit"><b>${streak === '0 days' ? '0' : escapeHtml(streak)}</b><span>Edit streak</span></div>
-      <div class="doc-stat" title="Google Drive does not report how often a document was opened."><b>${formatCount(stats.opens)}</b><span>Times opened</span></div>
+      <div class="doc-stat${weeklyStreakClass}" title="Consecutive Monday–Sunday weeks with at least one document edit, including edits by collaborators"><b>${escapeHtml(weeklyStreak)}</b><span>Weekly streak</span></div>
       <div class="doc-stat" title="${escapeHtml(stats.lastEdit ? formatActivityWhen(stats.lastEdit) : '')}"><b class="${lastEdit.length > 12 ? 'compact' : ''}">${escapeHtml(lastEdit)}</b><span>Last edit</span></div>
     </div>
     ${hint}

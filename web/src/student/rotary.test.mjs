@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import { pageFromSearch, stepEePage } from '../shared/eePage.js';
 import { calendarShellHtml, renderMonthHtml } from './modules/calendar.js';
+import { renderEssayStats } from './modules/document.js';
 import {
   circularOffset,
   chatPaneOpen,
@@ -34,6 +35,18 @@ const home = {
   ],
   links: { doc: 'https://docs.google.com/document/d/abc123/edit' },
 };
+
+test('essay stats show weekly edit streaks and omit the unavailable open count', () => {
+  const stats = { ok: true, wordCount: 123, wordsDay: 4, wordsWeek: -2, streak: 3, weeklyStreak: 2, revisionsLoaded: true };
+  const html = renderEssayStats(stats);
+  assert.match(html, /<b>2 weeks<\/b><span>Weekly streak<\/span>/);
+  assert.match(html, /<b>3 days<\/b><span>Edit streak<\/span>/);
+  assert.match(html, /including edits by collaborators/);
+  assert.doesNotMatch(html, /Times opened/i);
+  assert.match(renderEssayStats({ ...stats, weeklyStreak: 1 }), /<b>1 week<\/b><span>Weekly streak<\/span>/);
+  assert.match(renderEssayStats({ ...stats, weeklyStreak: 0 }), /<b>0<\/b><span>Weekly streak<\/span>/);
+  assert.match(renderEssayStats({ ...stats, weeklyStreak: null, revisionsLoaded: false }), /<b>—<\/b><span>Weekly streak<\/span>/);
+});
 
 test('the rotary wraps and the strip offsets keep 3 and 4 the same width', () => {
   assert.equal(stepEePage(4, 1), 0);

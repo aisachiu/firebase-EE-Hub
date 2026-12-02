@@ -148,6 +148,8 @@ Do not set `VITE_USE_EMULATORS` for that build.
 
 The student page shows an EE folder card and an EE document card with word-count changes and an edit heatmap. The heatmap uses the connected account (`https://www.googleapis.com/auth/drive`). The signed-in student or supervisor is not asked for a Drive scope. The file id is the EE document already saved on that student. If the connected account cannot open the document, the page says so. No access token is stored. Daily word totals are kept in `docWordLogs` so a later visit can show the change. The local demo cannot read a Google Doc until the OAuth refresh token is configured.
 
+The weekly edit streak counts consecutive Monday–Sunday weeks with at least one Drive revision, including edits by collaborators. Like the daily streak, it remains active through the current week if the previous week had an edit. Word changes are approximate net differences between samples taken on page visits, not a count of words typed, and may be unavailable when a suitable earlier sample is missing.
+
 ### Connect Google (Drive + Sheets + Gmail)
 
 In Google Cloud Console, on the same project:

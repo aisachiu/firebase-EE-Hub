@@ -157,6 +157,18 @@ export function editStreak(dayKeys: string[], todayKey: string): number {
   return streak;
 }
 
+export function weeklyEditStreak(dayKeys: string[], todayKey: string): number {
+  const weeks = new Set((dayKeys || []).filter((key) => key && key <= todayKey).map(mondayOnOrBefore));
+  const currentWeek = mondayOnOrBefore(todayKey);
+  let cursor = weeks.has(currentWeek) ? currentWeek : addDays(currentWeek, -7);
+  let streak = 0;
+  while (weeks.has(cursor)) {
+    streak += 1;
+    cursor = addDays(cursor, -7);
+  }
+  return streak;
+}
+
 export function editHeatLevel(count: number): number {
   const value = Number(count) || 0;
   if (value <= 0) return 0;
