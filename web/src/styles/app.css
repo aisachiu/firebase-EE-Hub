@@ -272,6 +272,9 @@ body.has-journey.journey-open { padding-right: clamp(300px, 34vw, 420px); }
 .next-steps .todo-view .view-toggle button { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; line-height: 1.25; white-space: normal; }
 .next-steps .todo-scroll { max-height: min(70vh, 640px); overflow: auto; }
 .next-steps ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.next-steps li.todo-milestone { display: flex; align-items: stretch; gap: 6px; }
+.next-steps .todo-milestone-check { align-self: center; flex: none; width: 16px; height: 16px; margin: 0 6px; cursor: pointer; }
+.next-steps li.todo-milestone .todo-open { flex: 1; min-width: 0; width: auto; }
 .next-steps .todo-student + .todo-student { margin-top: 10px; }
 .next-steps .todo-student h3 { margin: 0; font-size: 13px; }
 .next-steps .todo-student ul { margin-top: 4px; }
