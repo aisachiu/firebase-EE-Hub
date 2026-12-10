@@ -10,7 +10,7 @@ const home = {
     { studentEmail: 'zoe@school.edu', studentName: 'Zoe Adams', title: 'Final meeting', due: '2026-12-01', next: false },
     { studentEmail: 'zoe@school.edu', studentName: 'Zoe Adams', title: 'Supervisor approval', due: '2026-11-01', next: true },
     { studentEmail: 'amy@school.edu', studentName: 'Amy Chen', title: 'Viva', due: '', next: true },
-    { studentEmail: 'ben@school.edu', studentName: 'Ben Ortiz', title: 'Check draft', due: '2020-01-15', next: true },
+    { studentEmail: 'ben@school.edu', studentName: 'Ben Ortiz', title: 'Check draft', milestoneId: 'm-ben', due: '2020-01-15', next: true },
     { studentEmail: 'amy@school.edu', studentName: 'Amy Chen', title: 'Later note', due: '2026-12-20', next: false },
     { studentEmail: 'cara@school.edu', studentName: 'Cara Ng', title: 'Intro chat', due: '', next: true },
     { studentEmail: 'liam@school.edu', studentName: 'Liam Park', title: 'Intro chat', due: '', next: true },
@@ -74,6 +74,8 @@ test('by due date lists every open item earliest first, with undated items last'
   assert.ok(html.indexOf('Call the office') < html.indexOf('Supervisor approval'));
   assert.ok(html.indexOf('Later note') < html.indexOf('File the form'));
   assert.match(html, /data-complete-supervisor-todo="call"/);
+  assert.match(html, /data-complete-supervisor-milestone="m-ben" data-student-email="ben@school.edu"/);
+  assert.match(html, /aria-label="Mark Check draft complete for Ben Ortiz"/);
   assert.equal(html.includes('Done item'), false);
   assert.match(html, /class="todo-open is-next is-overdue" data-open-student="ben@school.edu"/);
   assert.match(html, /class="todo-open" data-open-student="tag@school.edu"/);

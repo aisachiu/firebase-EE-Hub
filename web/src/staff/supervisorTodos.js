@@ -35,6 +35,7 @@ export function supervisorTodoEntries(home) {
       studentEmail: item.studentEmail,
       studentName: item.studentName || item.studentEmail,
       title: item.title || '',
+      milestoneId: item.milestoneId || '',
       due: item.due || '',
       dueTime: item.dueTime || '',
       next: !!item.next,
@@ -93,7 +94,10 @@ function todoEntryHtml(entry, mode, options) {
     const detail = [when, overdue ? 'Overdue' : ''].filter(Boolean).join(' · ');
     const flag = entry.next ? '<span class="todo-flag">Next</span>' : '';
     const heading = grouped ? (entry.title || 'Milestone') : entry.studentName;
-    return `<li><button type="button" class="todo-open${entry.next ? ' is-next' : ''}${overdue ? ' is-overdue' : ''}" data-open-student="${escapeHtml(entry.studentEmail)}"><strong>${escapeHtml(heading)}${grouped ? ' ' + milestoneOwnerTag('supervisor') : ''}</strong>${!grouped ? `<span>${escapeHtml(entry.title)} ${milestoneOwnerTag('supervisor')}</span>` : ''}${detail ? `<span>${escapeHtml(detail)}</span>` : ''}${flag}</button></li>`;
+    const complete = mode === 'sidebar' && entry.milestoneId
+      ? `<input type="checkbox" class="todo-milestone-check" data-complete-supervisor-milestone="${escapeHtml(entry.milestoneId)}" data-student-email="${escapeHtml(entry.studentEmail)}" aria-label="${escapeHtml('Mark ' + entry.title + ' complete for ' + entry.studentName)}">`
+      : '';
+    return `<li class="todo-milestone">${complete}<button type="button" class="todo-open${entry.next ? ' is-next' : ''}${overdue ? ' is-overdue' : ''}" data-open-student="${escapeHtml(entry.studentEmail)}"><strong>${escapeHtml(heading)}${grouped ? ' ' + milestoneOwnerTag('supervisor') : ''}</strong>${!grouped ? `<span>${escapeHtml(entry.title)} ${milestoneOwnerTag('supervisor')}</span>` : ''}${detail ? `<span>${escapeHtml(detail)}</span>` : ''}${flag}</button></li>`;
   }
   const when = entry.due ? shortDate(entry.due) : '';
   const bits = [entry.note, when].filter(Boolean).join(' · ');
@@ -148,7 +152,34 @@ function changeStatus(todoId, status, hooks) {
   }).catch(showError);
 }
 
+function completeMilestone(checkbox, hooks) {
+  const checked = checkbox.checked;
+  const studentEmail = checkbox.dataset.studentEmail;
+  const milestoneId = checkbox.dataset.completeSupervisorMilestone;
+  const status = checked ? 'Completed' : 'Pending';
+  checkbox.disabled = true;
+  runMutation('setStaffMilestoneStatus', [studentEmail, state.cohortId || '', milestoneId, status, state.actingAs], {
+    key: 'supervisor-milestone:' + studentEmail + ':' + milestoneId,
+  }).then(function(result) {
+    if (!result || result.stale || result.rejected) {
+      checkbox.checked = !checked;
+      checkbox.disabled = false;
+      return;
+    }
+    hooks.reload();
+  }).catch(function(error) {
+    checkbox.checked = !checked;
+    checkbox.disabled = false;
+    showError(error);
+  });
+}
+
 export function bindSupervisorTodoActions(root, hooks) {
+  root.querySelectorAll('[data-complete-supervisor-milestone]').forEach(function(checkbox) {
+    checkbox.addEventListener('change', function() {
+      completeMilestone(checkbox, hooks);
+    });
+  });
   root.querySelectorAll('[data-complete-supervisor-todo]').forEach(function(button) {
     button.addEventListener('click', function() {
       changeStatus(button.dataset.completeSupervisorTodo, 'Completed', hooks);
