@@ -2,6 +2,7 @@ import { adminDialogKind, openAdminDialog } from './records.js';
 import { callServer } from '../shared/api.js';
 import { showError, showSuccess } from '../shared/feedback.js';
 import { escapeHtml, milestoneOwnerLabel, milestoneOwnerTag } from '../shared/html.js';
+import { bindIssueFlags } from '../shared/issueFlag.js';
 import { milestoneManagementPreviewMarkup, sameRemainingPreview } from './milestoneManagementPreview.js';
 
 export function openMilestoneManagement(cohortId, milestones, onPlanChanged) {
@@ -40,6 +41,7 @@ export function openMilestoneManagement(cohortId, milestones, onPlanChanged) {
       }).join('') : '<p class="muted">No milestones in this cohort.</p>'}
         <p class="notice">Only selected cohort-tagged assignments are changed. Archive preserves the assignment and milestone for later restoration. Delete is permanent. Form responses, milestone events, notes and audit history are retained. Legacy assignments without a cohort ID are excluded and block milestone deletion until their ownership is resolved separately.</p>
         <div class="toolbar"><button type="button" class="button secondary" data-management-action="reset">Reset selected</button><button type="button" class="button secondary" data-management-action="archive">Archive selected</button><button type="button" class="button danger" data-management-action="delete">Delete selected</button><button type="button" class="button danger" data-management-delete-milestones${!groups.length || blocked ? ' disabled' : ''}>Delete ${groups.length === 1 ? 'milestone' : 'all reviewed milestones'}</button></div>`;
+      bindIssueFlags(host, { cohortId: cohortId });
       host.querySelectorAll('[data-management-action]').forEach(function(button) {
         button.addEventListener('click', async function() {
           const action = button.dataset.managementAction;

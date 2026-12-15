@@ -4,6 +4,7 @@ import { callServer } from '../shared/api.js';
 import { showError } from '../shared/feedback.js';
 import { rememberHeaderCohorts } from '../shared/headerCohorts.js';
 import { escapeHtml, milestoneDueLabel, milestoneOwnerTag, textCompare } from '../shared/html.js';
+import { bindIssueFlags, issueFlagButton } from '../shared/issueFlag.js';
 import { loadingLine } from '../shared/loading.js';
 import { advanceScene, sameScene } from '../shared/scene.js';
 import { hideListJourneyTip } from '../shared/sessionChrome.js';
@@ -174,6 +175,7 @@ export function staffIdentityMarkup(student) {
 export function staffStatusMarkup(student) {
   const chips = [`<span class="chip ${student.behind ? 'bad' : 'ok'}">${student.behind ? student.behind + ' overdue' : 'On track'}</span>`];
   if (student.returned) chips.push('<span class="chip bad">Returned</span>');
+  if (student.openIssueCount) chips.push(`<span class="chip bad">${student.openIssueCount} flagged</span>`);
   if (student.waiting && student.waiting.length) chips.push(`<span class="chip bad">${student.waiting.length} waiting</span>`);
   return `<div class="chips">${chips.join('')}</div><div class="muted list-latest">Latest: ${escapeHtml(student.latestTitle || '—')}${student.latestTitle ? ' ' + milestoneOwnerTag(student.latestOwner) : ''}</div>`;
 }
@@ -210,6 +212,7 @@ export function staffJourneyPhases(home, student) {
       owner: template.mOwner,
       dueTime: assignment && assignment.dueTime || '',
       due: assignment && assignment.due ? String(assignment.due).slice(0, 10) : (dues[index] ? String(dues[index]).slice(0, 10) : ''),
+      taskId: assignment && assignment.taskId || '',
       done: segment === 'd',
       here: index === currentIndex
     });
@@ -282,7 +285,15 @@ export function renderListJourney(home, student) {
     const marks = phase.milestones.map(function(milestone) {
       const when = milestoneDueLabel(milestone.due, milestone.dueTime);
       const tip = milestone.title + (milestone.owner ? ' · ' + milestone.owner : '') + (when ? ' · ' + when : '') + ' · ' + listMilestoneStatus(milestone);
-      return `<li><span class="list-mark" data-tip="${escapeHtml(tip)}"><span class="ms-date">${escapeHtml(journeyDayLabel(milestone.due))}${milestone.dueTime ? ' ' + escapeHtml(milestone.dueTime) : ''}</span><span class="ms-mark-wrap">${milestoneMark(milestone)}</span><span class="ms-label">${escapeHtml(milestone.title)} ${milestoneOwnerTag(milestone.owner)}</span></span></li>`;
+      const flag = home.canFlagIssues ? issueFlagButton({
+        studentEmail: student.email,
+        studentName: student.displayName,
+        cohortId: home.cohortId,
+        taskId: milestone.taskId,
+        milestoneId: milestone.id,
+        title: milestone.title,
+      }) : '';
+      return `<li><span class="list-mark" data-tip="${escapeHtml(tip)}"><span class="ms-date">${escapeHtml(journeyDayLabel(milestone.due))}${milestone.dueTime ? ' ' + escapeHtml(milestone.dueTime) : ''}</span><span class="ms-mark-wrap">${milestoneMark(milestone)}</span><span class="ms-label">${escapeHtml(milestone.title)} ${milestoneOwnerTag(milestone.owner)}</span></span>${flag}</li>`;
     }).join('');
     const filledStyle = (card.style ? card.style + ';' : '') + '--span:' + Math.max(phase.milestones.length, 1);
     return `<li class="phase-card ${card.className}${phase.here ? ' here' : ''}${phase.complete ? ' done' : ''}" style="${filledStyle}"><span class="phase-title" data-tip="${escapeHtml(phaseTip)}">${escapeHtml((phase.index + 1) + ' · ' + phase.title)}</span><p class="phase-range">${escapeHtml(range)}</p><div class="phase-body"><div class="phase-line" aria-hidden="true"></div><ol class="ms-row">${marks}</ol></div></li>`;
@@ -301,14 +312,28 @@ export function renderCohortJourney(home, students) {
       const time = date && assignment && assignment.dueTime || '';
       const key = assignment ? (date ? date + (time ? ' ' + time : '') : 'undated') : 'unassigned';
       if (!groups.has(key)) groups.set(key, { date, time, unassigned: !assignment, students: [] });
-      groups.get(key).students.push(student.displayName || student.email);
+      groups.get(key).students.push({
+        name: student.displayName || student.email,
+        email: student.email,
+        taskId: assignment && assignment.taskId || '',
+      });
     });
     const grouped = Array.from(groups.values()).sort(function(a, b) {
       return (a.date ? a.date + ' ' + a.time : '9999').localeCompare(b.date ? b.date + ' ' + b.time : '9999');
     });
     const dates = grouped.map(function(group) {
       const label = group.unassigned ? 'Not assigned' : milestoneDueLabel(group.date, group.time) || 'No due date';
-      return `<details><summary>${escapeHtml(label)} · ${group.students.length} student${group.students.length === 1 ? '' : 's'}</summary><ul>${group.students.map(function(name) { return `<li>${escapeHtml(name)}</li>`; }).join('')}</ul></details>`;
+      return `<details><summary>${escapeHtml(label)} · ${group.students.length} student${group.students.length === 1 ? '' : 's'}</summary><ul>${group.students.map(function(person) {
+        const flag = home.canFlagIssues ? issueFlagButton({
+          studentEmail: person.email,
+          studentName: person.name,
+          cohortId: home.cohortId,
+          taskId: person.taskId,
+          milestoneId: template.milestoneId,
+          title: template.title || template.milestoneId,
+        }) : '';
+        return `<li>${escapeHtml(person.name)}${flag}</li>`;
+      }).join('')}</ul></details>`;
     }).join('');
     const summaryDates = grouped.map(function(group) {
       return (group.unassigned ? 'Not assigned' : milestoneDueLabel(group.date, group.time) || 'No due date') + ' (' + group.students.length + ')';
@@ -323,12 +348,13 @@ export function staffPickMarkup(student) {
   return `<input type="checkbox" class="student-pick" data-select-student="${escapeHtml(student.email)}" ${checked ? 'checked' : ''} aria-label="${escapeHtml('Select ' + (student.displayName || 'student'))}">`;
 }
 
-export function renderStaffStudentTiles(students, phaseName, canEdit) {
+export function renderStaffStudentTiles(home, students, phaseName, canEdit) {
   return `<div class="sgrid">${students.map(function(student) {
-    return `<article class="scard">${canEdit ? `<div class="card-tools">${staffPickMarkup(student)}</div>` : ''}<button type="button" class="name" data-open-student="${escapeHtml(student.email)}">${escapeHtml(student.displayName)}</button>
+    const flag = home && home.canFlagIssues ? issueFlagButton({ studentEmail: student.email, studentName: student.displayName, cohortId: home.cohortId, label: 'Flag student' }) : '';
+    return `<article class="scard">${canEdit ? `<div class="card-tools">${staffPickMarkup(student)}</div>` : ''}<button type="button" class="name" data-open-student="${escapeHtml(student.email)}">${escapeHtml(student.displayName)}</button>${flag}
         <div class="muted">${escapeHtml(student.subject || 'No subject yet')}${student.hrm ? ' · ' + escapeHtml(student.hrm) : ''}${student.surname ? ' · ' + escapeHtml(student.surname) : ''}</div>
         <div class="segs" aria-label="${student.done} of ${student.total} milestones">${student.segments.split('').map(function(segment) { return `<i class="${segment === 'o' ? '' : segment}"></i>`; }).join('')}</div>
-        <div class="chips"><span class="chip">${escapeHtml(phaseName[student.phaseId] || student.phaseId || 'Phase')}</span><span class="chip ${student.behind ? 'bad' : 'ok'}">${student.behind ? student.behind + ' overdue' : 'On track'}</span>${student.waiting.length ? `<span class="chip bad">${student.waiting.length} waiting</span>` : ''}${student.returned ? `<span class="chip bad">Returned</span>` : ''}</div>
+        <div class="chips"><span class="chip">${escapeHtml(phaseName[student.phaseId] || student.phaseId || 'Phase')}</span><span class="chip ${student.behind ? 'bad' : 'ok'}">${student.behind ? student.behind + ' overdue' : 'On track'}</span>${student.waiting.length ? `<span class="chip bad">${student.waiting.length} waiting</span>` : ''}${student.returned ? `<span class="chip bad">Returned</span>` : ''}${student.openIssueCount ? `<span class="chip bad">${student.openIssueCount} flagged</span>` : ''}</div>
         <div class="muted">Latest: ${escapeHtml(student.latestTitle || '—')}${student.latestTitle ? ' ' + milestoneOwnerTag(student.latestOwner) : ''}</div></article>`;
   }).join('')}</div>`;
 }
@@ -336,7 +362,8 @@ export function renderStaffStudentTiles(students, phaseName, canEdit) {
 export function renderStaffStudentList(home, students) {
   const canEdit = !!home.canEditMilestones;
   const rows = students.map(function(student) {
-    return `<tr>${canEdit ? `<td class="pick-col">${staffPickMarkup(student)}</td>` : ''}<td>${staffIdentityMarkup(student)}</td><td>${staffStatusMarkup(student)}</td><td>${renderListJourney(home, student)}</td></tr>`;
+    const flag = home.canFlagIssues ? issueFlagButton({ studentEmail: student.email, studentName: student.displayName, cohortId: home.cohortId, label: 'Flag student' }) : '';
+    return `<tr>${canEdit ? `<td class="pick-col">${staffPickMarkup(student)}</td>` : ''}<td>${staffIdentityMarkup(student)}${flag}</td><td>${staffStatusMarkup(student)}</td><td>${renderListJourney(home, student)}</td></tr>`;
   }).join('');
   const pickHead = canEdit ? '<th class="pick-col" scope="col"><span class="muted">Select</span></th>' : '';
   return `<div class="table-wrap student-list"><table><thead><tr>${pickHead}<th class="student-col" scope="col">Student</th><th class="status-col" scope="col">Status</th><th class="journey-col" scope="col">Journey progress</th></tr></thead><tbody>${rows}</tbody></table></div>`;
@@ -461,7 +488,7 @@ export function paintStaffCards(home) {
     </div>
     <div class="staff-board${home.viewAs === 'supervisor' ? '' : ' solo'}">
     ${supervisorTodoList(home)}
-    ${students.length ? (mode === 'tiles' ? renderStaffStudentTiles(students, phaseName, canEditMilestones) : renderStaffStudentList(home, students)) : '<div class="empty">No students match this view.</div>'}
+    ${students.length ? (mode === 'tiles' ? renderStaffStudentTiles(home, students, phaseName, canEditMilestones) : renderStaffStudentList(home, students)) : '<div class="empty">No students match this view.</div>'}
     </div>
     <aside class="cohort-journey-drawer" id="cohort-journey-drawer" aria-label="Cohort Journey" hidden>
       <div class="journey-panel-bar"><strong>Journey</strong><button type="button" id="close-cohort-journey">Close Journey</button></div>
@@ -568,6 +595,10 @@ export function paintStaffCards(home) {
     });
   });
   bindListJourneyTips(main);
+  bindIssueFlags(main, {
+    cohortId: home.cohortId || state.cohortId,
+    onSaved: function() { renderStaffHome(); },
+  });
   main.querySelectorAll('[data-open-student]').forEach(function(button) {
     button.addEventListener('click', function() { openStaffStudent(button.dataset.openStudent); });
   });

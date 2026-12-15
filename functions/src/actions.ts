@@ -5,6 +5,7 @@ import { App, audited, deny, requireAdmin, requireStaff, requireUser } from './s
 import { addDays, dateOnlyValue, Doc, dueTimeValue, HubError, normalizeEmail, nowIso, parseActionDate, serializeDateOnly, shortId, text, toBoolean, uuid, validateEmail } from './util';
 import { formWritesClosed } from './formsPure';
 import { actionStudentId, actionTemplateId, creatorKind } from './actionIdentifiers';
+import { stripStudentIssueFields } from './studentIssues';
 
 function sameStudent(record: Doc, aliases: string[]): boolean {
   return aliases.includes(actionStudentId(record));
@@ -72,7 +73,7 @@ export async function getStudentActionItems(app: App, studentEmail: string, user
   const placement = user && user.role === 'staff' ? placementForTemplates : null;
   const items = [];
   for (const source of records) {
-    const item: Doc = { ...source };
+    const item: Doc = stripStudentIssueFields({ ...source });
     if (creatorKind(item) === 'System' && text(item.cohortId) && placementForTemplates?.cohortId && text(item.cohortId) !== placementForTemplates.cohortId) continue;
     item.TaskId = text(item.TaskId);
     item.CreatorType = creatorKind(item);

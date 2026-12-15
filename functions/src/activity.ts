@@ -56,6 +56,7 @@ export function activityFeed(email: string, records: Record<string, any>[], temp
   const collapsed: any[] = [];
   records.forEach((record) => {
     if (normalizeEmail(record.User) !== actor) return;
+    if (text(record.Action).indexOf('STUDENT_ISSUE') >= 0) return;
     const parsed = presentActivity(record, lookups);
     const previous = collapsed.length ? collapsed[collapsed.length - 1] : null;
     if (previous && previous.phase === 'REQUESTED' && (parsed.phase === 'SUCCEEDED' || parsed.phase === 'FAILED') && previous.action === parsed.action) {

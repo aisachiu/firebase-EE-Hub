@@ -1,4 +1,5 @@
 import { callServer, runMutation } from '../shared/api.js';
+import { bindIssueFlags, issueFlagButton } from '../shared/issueFlag.js';
 import { showError } from '../shared/feedback.js';
 import { escapeHtml, milestoneDueLabel, milestoneOwnerTag, shortDate, textCompare } from '../shared/html.js';
 import { loadingLine } from '../shared/loading.js';
@@ -36,6 +37,7 @@ export function supervisorTodoEntries(home) {
       studentName: item.studentName || item.studentEmail,
       title: item.title || '',
       milestoneId: item.milestoneId || '',
+      taskId: item.taskId || '',
       due: item.due || '',
       dueTime: item.dueTime || '',
       next: !!item.next,
@@ -97,7 +99,15 @@ function todoEntryHtml(entry, mode, options) {
     const complete = mode === 'sidebar' && entry.milestoneId
       ? `<input type="checkbox" class="todo-milestone-check" data-complete-supervisor-milestone="${escapeHtml(entry.milestoneId)}" data-student-email="${escapeHtml(entry.studentEmail)}" aria-label="${escapeHtml('Mark ' + entry.title + ' complete for ' + entry.studentName)}">`
       : '';
-    return `<li class="todo-milestone">${complete}<button type="button" class="todo-open${entry.next ? ' is-next' : ''}${overdue ? ' is-overdue' : ''}" data-open-student="${escapeHtml(entry.studentEmail)}"><strong>${escapeHtml(heading)}${grouped ? ' ' + milestoneOwnerTag('supervisor') : ''}</strong>${!grouped ? `<span>${escapeHtml(entry.title)} ${milestoneOwnerTag('supervisor')}</span>` : ''}${detail ? `<span>${escapeHtml(detail)}</span>` : ''}${flag}</button></li>`;
+    const issue = options && options.canFlag ? issueFlagButton({
+      studentEmail: entry.studentEmail,
+      studentName: entry.studentName,
+      taskId: entry.taskId,
+      milestoneId: entry.milestoneId,
+      title: entry.title,
+      label: 'Flag',
+    }) : '';
+    return `<li class="todo-milestone">${complete}<button type="button" class="todo-open${entry.next ? ' is-next' : ''}${overdue ? ' is-overdue' : ''}" data-open-student="${escapeHtml(entry.studentEmail)}"><strong>${escapeHtml(heading)}${grouped ? ' ' + milestoneOwnerTag('supervisor') : ''}</strong>${!grouped ? `<span>${escapeHtml(entry.title)} ${milestoneOwnerTag('supervisor')}</span>` : ''}${detail ? `<span>${escapeHtml(detail)}</span>` : ''}${flag}</button>${issue}</li>`;
   }
   const when = entry.due ? shortDate(entry.due) : '';
   const bits = [entry.note, when].filter(Boolean).join(' · ');
@@ -120,19 +130,19 @@ function supervisorTodoItemsHtml(entries, options) {
   return entries.map(function(entry) { return todoEntryHtml(entry, 'sidebar', options); }).join('');
 }
 
-function supervisorTodoDueHtml(entries) {
+function supervisorTodoDueHtml(entries, options) {
   const items = entries.length
-    ? supervisorTodoItemsHtml(supervisorTodosByDueDate(entries))
+    ? supervisorTodoItemsHtml(supervisorTodosByDueDate(entries), options)
     : '<li class="muted">Nothing is waiting on you.</li>';
   return `<ul>${items}</ul>`;
 }
 
-function supervisorTodoGroupsHtml(entries) {
+function supervisorTodoGroupsHtml(entries, options) {
   const groups = supervisorTodoStudentGroups(entries);
   if (!groups.length) return '<ul><li class="muted">Nothing is waiting on you.</li></ul>';
   return groups.map(function(group, index) {
     const id = 'supervisor-todo-group-' + index;
-    const items = supervisorTodoItemsHtml(group.items, { grouped: group.kind === 'student' });
+    const items = supervisorTodoItemsHtml(group.items, { grouped: group.kind === 'student', canFlag: !!(options && options.canFlag) });
     return `<section class="todo-student" aria-labelledby="${id}"><h3 id="${id}">${escapeHtml(group.name)}</h3><ul>${items}</ul></section>`;
   }).join('');
 }
@@ -141,7 +151,8 @@ export function supervisorTodoList(home) {
   if (!home || home.viewAs !== 'supervisor') return '';
   const entries = supervisorTodoEntries(home);
   const view = supervisorTodoView();
-  const body = view === 'student' ? supervisorTodoGroupsHtml(entries) : supervisorTodoDueHtml(entries);
+  const options = { canFlag: !!(home && home.canFlagIssues) };
+  const body = view === 'student' ? supervisorTodoGroupsHtml(entries, options) : supervisorTodoDueHtml(entries, options);
   return `<aside class="next-steps supervisor-todos" aria-labelledby="supervisor-todo-heading"><div class="todo-view"><h2 id="supervisor-todo-heading">Supervisor To Do</h2>${supervisorTodoViewToggle(view)}</div><p class="muted">Milestones you own, including each student's next milestone, and to-dos added for you.</p><div class="todo-scroll">${body}</div></aside>`;
 }
 
@@ -205,6 +216,10 @@ export function bindSupervisorTodoActions(root, hooks) {
       button.addEventListener('click', function() { hooks.openStudent(button.dataset.openStudent); });
     });
   }
+  bindIssueFlags(root, {
+    cohortId: state.cohortId,
+    onSaved: hooks.reload,
+  });
   root.querySelectorAll('.supervisor-card .add-todo').forEach(function(box) {
     const open = box.querySelector('.add-todo-open');
     const form = box.querySelector('.add-todo-form');
@@ -255,8 +270,9 @@ function supervisorCard(supervisor) {
     supervisorTodos: supervisor.added,
   });
   const rows = open.concat(completedEntries(supervisor.added));
+  const canFlag = !!(state.user && state.user.permissions && state.user.permissions.canAdmin);
   const list = rows.length
-    ? rows.map(function(entry) { return todoEntryHtml(entry, 'desk'); }).join('')
+    ? rows.map(function(entry) { return todoEntryHtml(entry, 'desk', { canFlag: canFlag }); }).join('')
     : '<li class="muted">Nothing is waiting.</li>';
   return `<article class="supervisor-card"><header><h2>${escapeHtml(supervisor.name)}</h2><p class="muted">${escapeHtml(supervisor.supervisorId)}</p></header><ul class="supervisor-todo-items">${list}</ul><div class="add-todo" data-supervisor="${escapeHtml(supervisor.supervisorId)}"><button type="button" class="add-todo-open" aria-expanded="false">+ Add to-do</button><form class="add-todo-form stack"><input data-todo-title maxlength="240" placeholder="To-do" aria-label="${escapeHtml('To-do for ' + supervisor.name)}" required><input data-todo-note maxlength="2000" placeholder="Note (optional)" aria-label="Note"><input data-todo-date type="date" aria-label="Due date"><button class="button" type="submit">Add</button></form></div></article>`;
 }

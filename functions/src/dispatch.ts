@@ -117,6 +117,7 @@ import { getLiveSheetHeaders, listLiveSheetTabs, resyncLiveChoiceData, saveLiveS
 import { applySheetIngest, exportSheetCollections, listSheetCollections, previewSheetIngest } from './sheetSync';
 import { deleteStudentTask, listStudentTasks, saveStudentTask } from './studentTasks';
 import { addSupervisorTodo, deleteSupervisorTodo, getSupervisorTodoDesk, setSupervisorTodoStatus } from './supervisorTodos';
+import { flagStudentIssue, listStudentIssues, orderStudentIssues, saveStudentIssue } from './studentIssues';
 import { HubError, text } from './util';
 
 export async function dispatch(app: App, method: string, args: unknown[]): Promise<unknown> {
@@ -260,6 +261,10 @@ export async function dispatch(app: App, method: string, args: unknown[]): Promi
     case 'getStudentPageSettings': return getStudentPageSettings(app);
     case 'saveStudentPageSettings': return saveStudentPageSettings(app, args[0]);
     case 'saveReflectionNote': return saveReflectionNote(app, args[0], args[1]);
+    case 'listStudentIssues': return listStudentIssues(app, args[0], args[1]);
+    case 'flagStudentIssue': return flagStudentIssue(app, args[0], args[1], args[2], args[3], args[4], args[5], args[6]);
+    case 'saveStudentIssue': return saveStudentIssue(app, args[0], args[1], args[2]);
+    case 'orderStudentIssues': return orderStudentIssues(app, args[0], args[1], args[2]);
     default: throw new HubError('Unknown EE Hub request.');
   }
 }

@@ -7,6 +7,7 @@ import { App, audit, deny, requireStaff, requireUser } from './session';
 import { staffChatNotices, staffMaySendStudentChat, studentChatNotice } from './chat';
 import { publishedFormIds } from './forms';
 import { listAddedSupervisorTodos, supervisorOwnedMilestones } from './supervisorTodos';
+import { openIssueCounts, studentIssueViews } from './studentIssues';
 import { loadReflectionNotes } from './reflectionNotes';
 import { readStudentPageFlags } from './studentPages';
 import { dateOnlyValue, HubError, milestoneDeadline, normalizeEmail, text } from './util';
@@ -145,6 +146,7 @@ function summarize(student: any, items: any[], templates: any[], returned: Recor
       status: item.status || 'Pending',
       due: item.due ? String(item.due).slice(0, 10) : '',
       dueTime: item.dueTime || '',
+      taskId: item.taskId || '',
     })),
   };
 }
@@ -188,7 +190,7 @@ export async function getStaffHome(app: App, cohortId: unknown, viewAs: unknown)
   const cohorts = tables.activeCohorts.map((cohort) => ({ id: cohort.id, name: cohort.name, sheetName: cohort.sheetName }));
   let selected = text(cohortId);
   if (!selected && cohorts.length) selected = cohorts[0].id;
-  if (!selected) return { cohorts, cohortId: '', viewAs: 'staff', students: [], phases: [], templates: [], supervisorMilestoneTodos: [], supervisorTodos: [] };
+  if (!selected) return { cohorts, cohortId: '', viewAs: 'staff', canFlagIssues: false, students: [], phases: [], templates: [], supervisorMilestoneTodos: [], supervisorTodos: [] };
   const known = cohorts.some((cohort) => cohort.id === selected);
   if (!known) {
     const { requireCohort } = await import('./roster');
@@ -209,8 +211,13 @@ export async function getStaffHome(app: App, cohortId: unknown, viewAs: unknown)
   const events = await readEvents(app, Object.keys(emails));
   const returned = latestReturned(events);
   const today = todayUtc();
-  const students = roster.map((student) => summarize(student, items[student.email] || [], templates, returned, today, user, view))
-    .sort((left, right) => right.urgency - left.urgency || left.displayName.localeCompare(right.displayName));
+  const canFlagIssues = view === 'supervisor' || view === 'coordinator';
+  const issueCounts = canFlagIssues ? await openIssueCounts(app, selected) : {};
+  const students = roster.map((student) => {
+    const summary = summarize(student, items[student.email] || [], templates, returned, today, user, view);
+    const openIssueCount = canFlagIssues ? (issueCounts[student.email] || 0) : undefined;
+    return { ...summary, openIssueCount };
+  }).sort((left, right) => right.urgency - left.urgency || left.displayName.localeCompare(right.displayName));
   const notices = await staffChatNotices(app, user, view);
   const supervisorMilestoneTodos = view === 'supervisor' ? supervisorOwnedMilestones(roster, templates, items) : [];
   const supervisorTodos = view === 'supervisor'
@@ -220,6 +227,7 @@ export async function getStaffHome(app: App, cohortId: unknown, viewAs: unknown)
     cohorts,
     cohortId: selected,
     viewAs: view,
+    canFlagIssues,
     viewerEmail: user.email,
     canAct: view === 'supervisor' || view === 'coordinator',
     canEditMilestones: view !== 'staff' && coordinatorOrAdmin(user),
@@ -275,11 +283,14 @@ export async function getStaffStudentHome(app: App, studentEmail: unknown, cohor
   const published: Record<string, boolean> = {};
   (await publishedFormIds(app)).forEach((id) => { published[id] = true; });
   const roster = context.roster;
+  const canFlagIssues = context.view === 'supervisor' || context.view === 'coordinator';
   const profiles = await staffProfiles(app);
   const supervisorId = roster.supervisorId || '';
   return {
     staffView: true,
     viewAs: context.view,
+    canFlagIssues,
+    issues: canFlagIssues ? await studentIssueViews(app, cohort, context.email) : [],
     canUpdateMilestones: canUpdateAll,
     canWriteTodos: staffMayAddStudentTodo(user, context),
     canSendChat: staffMaySendStudentChat(user, context.view, roster, context.leadId),

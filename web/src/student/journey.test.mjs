@@ -17,6 +17,24 @@ const item = { TaskId: 'task1', TemplateId: 'm1', Title: 'Review', Description: 
 const todo = { TaskId: 'todo1', Title: 'Read sources', Description: 'Read a chapter', Status: 'Pending', canEdit: true };
 const home = { email: 'student@example.com', cohort: '2027', staffView: true, canUpdateMilestones: true, templates: [template], phases: [{ phaseId: 'p1', phaseTitle: 'Research' }], actionItems: [item] };
 
+test('issue flags are on staff milestone and journey rows and absent for a student', () => {
+  state.journeyExpanded = {};
+  const staff = { ...home, canFlagIssues: true, displayName: 'Jamie', issues: [{ active: true, taskId: 'task1', milestoneId: 'm1' }] };
+  const milestone = renderJourneyMilestone(staff, template, item, { template, item });
+  assert.match(milestone, /data-flag-issue/);
+  assert.match(milestone, /data-flag-student="student@example.com"/);
+  assert.match(milestone, /data-flag-task="task1"/);
+  assert.match(milestone, /data-flag-milestone="m1"/);
+  assert.match(milestone, /Flagged/);
+  const current = journeyHereCard(staff, { template, item }, { p1: 'Research' }, 'all', 'p1');
+  assert.match(current, /data-flag-milestone="m1"/);
+  const student = renderJourneyMilestone({ ...home, staffView: false, canFlagIssues: true, issues: staff.issues }, template, item, { template, item });
+  assert.doesNotMatch(student, /data-flag-issue/);
+  assert.doesNotMatch(student, /Flagged/);
+  const hidden = renderJourneyMilestone(home, template, item, { template, item });
+  assert.doesNotMatch(hidden, /data-flag-issue/);
+});
+
 test('milestone and to-do headers start collapsed and retain their controls in details', () => {
   state.journeyExpanded = {};
   state.editingTodo = '';

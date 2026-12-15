@@ -130,6 +130,28 @@ test('a staff student link keeps the student id and /my-ee stays a student route
   assert.equal(router.pathFromState(journey), '/my-ee');
 });
 
+test('Issues is a supervisor and coordinator tab and never a student route', async () => {
+  installWindow();
+  const router = await import('./router.js');
+  const student = studentState().user;
+  assert.equal(router.sectionTabs(student, '').some((tab) => tab[0] === 'issues'), false);
+  const supervisor = { role: 'staff', permissions: { isSupervisor: true, canAdmin: false } };
+  assert.deepEqual(router.sectionTabs(supervisor, 'supervisor').map((tab) => tab[0]), ['students', 'notes', 'issues', 'resources']);
+  const coordinator = { role: 'staff', permissions: { canAdmin: true, isSupervisor: false } };
+  assert.equal(router.sectionTabs(coordinator, 'coordinator').some((tab) => tab[1] === 'Issues'), true);
+  const hod = { role: 'staff', permissions: { isHOD: true, canAdmin: false, isSupervisor: false } };
+  assert.equal(router.sectionTabs(hod, 'staff').some((tab) => tab[0] === 'issues'), false);
+  const opened = { user: supervisor, actingAs: 'supervisor', section: '', view: '', studentFocus: '' };
+  router.applyRoute(router.matchPath('/issues'), opened);
+  assert.equal(opened.section, 'issues');
+  assert.equal(router.pathFromState(opened), '/issues');
+  assert.equal(router.titleForState(opened), 'Issues · EE Hub');
+  const studentStateRoute = studentState();
+  router.applyRoute(router.matchPath('/issues'), studentStateRoute);
+  assert.equal(studentStateRoute.section, 'my-ee');
+  assert.equal(router.pathFromState(studentStateRoute), '/my-ee');
+});
+
 test('staff keep Resources and do not see the student views in the tab bar', async () => {
   installWindow();
   const router = await import('./router.js');

@@ -10,6 +10,7 @@ const SECTION_SLUGS = {
   resources: 'resources',
   'my-students': 'students',
   notes: 'notes',
+  issues: 'issues',
 };
 
 const SECTION_TITLES = {
@@ -20,6 +21,7 @@ const SECTION_TITLES = {
   resources: 'Resources',
   students: 'My Students',
   notes: 'Notes',
+  issues: 'Issues',
 };
 
 const ADMIN_PANELS = {
@@ -64,7 +66,7 @@ export function sectionTabs(user, actingAs) {
     ? [['my-ee', 'My EE'], ['resources', 'Resources']]
     : [['students', 'My Students'], ['resources', 'Resources']];
   if (!student && (permissions.isSupervisor || permissions.canAdmin)) {
-    tabs.splice(1, 0, ['notes', 'Notes']);
+    tabs.splice(1, 0, ['notes', 'Notes'], ['issues', 'Issues']);
   }
   if (permissions.canAdmin) tabs.push(['allocation', 'Allocation'], ['admin', 'Admin']);
   else if (permissions.isHOD) tabs.push(['allocation', 'Allocation']);

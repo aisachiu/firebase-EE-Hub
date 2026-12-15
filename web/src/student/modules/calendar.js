@@ -1,4 +1,9 @@
+import { callServer } from '../../shared/api.js';
+import { showError } from '../../shared/feedback.js';
 import { escapeHtml, milestoneOwnerTag } from '../../shared/html.js';
+import { bindIssueFlags, issueFlagButton, mayShowIssueFlags } from '../../shared/issueFlag.js';
+import { state } from '../../shared/state.js';
+import { paintStudentPage } from '../home.js';
 import {
   initialMonthWindow,
   milestoneMarks,
@@ -29,7 +34,14 @@ export function renderMonthHtml(index, marks, todayKey) {
     const items = (marks || []).filter(function(mark) { return mark.date === date; });
     const chips = items.map(function(mark) {
       const label = mark.title + (mark.owner ? ' · ' + mark.owner : '') + (mark.dueTime ? ' · ' + mark.dueTime + ' HKT' : '');
-      return `<span class="ee-ms is-${escapeHtml(mark.status)}" title="${escapeHtml(label)}">${escapeHtml(mark.title)} ${milestoneOwnerTag(mark.owner)}${mark.dueTime ? ' · ' + escapeHtml(mark.dueTime) + ' HKT' : ''}</span>`;
+      const flag = mark.flagStudent ? issueFlagButton({
+        studentEmail: mark.flagStudent,
+        cohortId: mark.flagCohort,
+        taskId: mark.taskId,
+        milestoneId: mark.id,
+        title: mark.title,
+      }) : '';
+      return `<span class="ee-ms is-${escapeHtml(mark.status)}" title="${escapeHtml(label)}">${escapeHtml(mark.title)} ${milestoneOwnerTag(mark.owner)}${mark.dueTime ? ' · ' + escapeHtml(mark.dueTime) + ' HKT' : ''}${flag}</span>`;
     }).join('');
     const classes = ['ee-day'];
     if (date === todayKey) classes.push('is-today');
@@ -63,7 +75,21 @@ export function mountCalendar(host, home) {
   const scroll = host.querySelector('[data-cal-scroll]');
   const track = host.querySelector('[data-cal-track]');
   if (!scroll || !track) return;
+  function bindFlags() {
+    if (!mayShowIssueFlags(home)) return;
+    bindIssueFlags(host, {
+      studentEmail: home.email,
+      cohortId: home.cohort,
+      onSaved: function() {
+        callServer('getStaffStudentHome', home.email, home.cohort || state.cohortId, state.actingAs).then(function(fresh) {
+          state.staffStudentHome = fresh;
+          paintStudentPage(fresh);
+        }).catch(showError);
+      },
+    });
+  }
   track.innerHTML = monthsHtml(start, end, marks, todayKey);
+  bindFlags();
 
   function prepend(count) {
     const before = track.scrollHeight;
@@ -71,11 +97,13 @@ export function mountCalendar(host, home) {
     track.insertAdjacentHTML('afterbegin', monthsHtml(from, start - 1, marks, todayKey));
     start = from;
     scroll.scrollTop += track.scrollHeight - before;
+    bindFlags();
   }
 
   function append(count) {
     track.insertAdjacentHTML('beforeend', monthsHtml(end + 1, end + count, marks, todayKey));
     end += count;
+    bindFlags();
   }
 
   function cover(date) {

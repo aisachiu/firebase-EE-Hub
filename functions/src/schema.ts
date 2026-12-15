@@ -330,6 +330,7 @@ export const COLLECTIONS: Record<string, string> = {
   docWordLogs: 'docWordLogs',
   docCommentThreads: 'docCommentThreads',
   docCommentSync: 'docCommentSync',
+  studentIssues: 'studentIssues',
 };
 
 export function tableConfig(entity: string): TableDef {

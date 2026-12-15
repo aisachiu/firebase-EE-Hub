@@ -86,6 +86,18 @@ test('milestone months include the next due date and the calendar has no range c
   assert.doesNotMatch(shell + month, /Earlier|Later|<details|Range/);
 });
 
+test('calendar flags appear only on a supervisor or coordinator preview', () => {
+  const staff = { ...home, staffView: true, canFlagIssues: true, email: 'Jamie@school.edu', cohort: '2026' };
+  const marks = milestoneMarks(staff);
+  assert.equal(marks[1].flagStudent, 'Jamie@school.edu');
+  assert.equal(marks[1].taskId, '');
+  const html = renderMonthHtml(2026 * 12 + 11, marks, '');
+  assert.match(html, /data-flag-student="jamie@school.edu"/);
+  assert.match(html, /data-flag-milestone="m2"/);
+  const studentHtml = renderMonthHtml(2026 * 12 + 11, milestoneMarks(home), '');
+  assert.doesNotMatch(studentHtml, /data-flag-issue/);
+});
+
 test('calendar milestones show their owner and Hong Kong due time', () => {
   const timed = {
     ...home,
