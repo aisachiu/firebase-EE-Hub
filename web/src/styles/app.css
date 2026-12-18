@@ -161,7 +161,21 @@ a.icon-button svg { display: block; }
 .journey-head { display: flex; justify-content: space-between; gap: 8px 12px; align-items: end; flex-wrap: wrap; }
 .journey-head h1 { margin-bottom: 0; }
 .journey-score { margin: 0; text-align: right; color: var(--muted); }
+.journey-score p { margin: 0; }
 .journey-score strong { display: block; color: var(--ink); font-size: 22px; line-height: 1; }
+.issue-flag { border: 1px solid currentColor; border-radius: 999px; padding: 2px 8px; background: transparent; color: inherit; font-size: 12px; font-weight: 700; }
+.here-card .issue-flag { color: white; border-color: white; }
+.issue-list { display: grid; gap: 10px; }
+.issue-card { display: grid; gap: 8px; padding: 12px 14px; background: white; border: 1px solid var(--line); border-left: 3px solid var(--coral); }
+.issue-card.is-resolved { border-left-color: var(--green); opacity: .85; }
+.issue-card header { display: flex; justify-content: space-between; gap: 8px 12px; align-items: start; flex-wrap: wrap; }
+.issue-card header p { margin: 2px 0 0; }
+.issue-note { margin: 0; white-space: pre-wrap; }
+.issue-order { display: flex; gap: 6px; align-items: center; }
+.issue-priority { color: var(--muted); font-size: 12px; font-weight: 700; }
+.issue-save { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
+.issue-card textarea { width: 100%; min-height: 72px; padding: 7px 9px; border: 1px solid var(--line); font: inherit; }
+.ee-ms .issue-flag { margin-left: 6px; }
 .journey-bar { height: 6px; border-radius: 999px; background: #e7eef3; overflow: hidden; }
 .journey-bar span { display: block; height: 100%; background: var(--green); }
 .journey-path { display: flex; gap: 0; margin: 0; padding: 4px 0 0; list-style: none; overflow-x: auto; position: relative; }

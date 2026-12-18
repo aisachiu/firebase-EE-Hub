@@ -180,6 +180,7 @@ export function milestoneMarks(home) {
     const phaseId = (item && item.PhaseId) || template.phase || '';
     const phaseIndex = phases.findIndex(function(phase) { return phase && phase.phaseId === phaseId; });
     const done = !!(item && item.Status === 'Completed');
+    const staffFlag = !!(home && home.staffView && home.canFlagIssues && home.email);
     marks.push({
       id: template.milestoneId,
       date: due,
@@ -188,6 +189,9 @@ export function milestoneMarks(home) {
       title: (item && item.Title) || template.title || template.milestoneId || 'Milestone',
       phase: phaseIndex >= 0 ? phaseIndex + 1 : 0,
       status: done ? 'done' : (template.milestoneId === nextId ? 'current' : 'upcoming'),
+      taskId: item && item.TaskId || '',
+      flagStudent: staffFlag ? home.email : '',
+      flagCohort: staffFlag ? (home.cohort || '') : '',
     });
   });
   return marks;

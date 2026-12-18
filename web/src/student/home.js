@@ -1,5 +1,7 @@
-import { dispatchServer } from '../shared/api.js';
+import { callServer, dispatchServer } from '../shared/api.js';
+import { showError } from '../shared/feedback.js';
 import { escapeHtml } from '../shared/html.js';
+import { bindIssueFlags, issueFlagButton, mayShowIssueFlags } from '../shared/issueFlag.js';
 import { loadingLine } from '../shared/loading.js';
 import { state } from '../shared/state.js';
 import { requestPush } from '../router.js';
@@ -106,8 +108,15 @@ export function milestoneEditButton(home, item, title, template) {
 
 export function staffStudentBar(home) {
   if (!home || !home.staffView) return '';
+  const flag = mayShowIssueFlags(home) ? issueFlagButton({
+    studentEmail: home.email,
+    studentName: home.displayName,
+    cohortId: home.cohort,
+    title: home.displayName,
+    label: 'Flag student',
+  }) : '';
   return `<button type="button" class="link-button back" id="staff-back">← My Students</button>
-    <p class="muted">${escapeHtml(home.hrm || '')}${home.studentNumber ? ' · Student Number ' + escapeHtml(home.studentNumber) : ''}${home.viewLabel ? ' · ' + escapeHtml(home.viewLabel) : ''}</p>`;
+    <p class="muted">${escapeHtml(home.hrm || '')}${home.studentNumber ? ' · Student Number ' + escapeHtml(home.studentNumber) : ''}${home.viewLabel ? ' · ' + escapeHtml(home.viewLabel) : ''}</p>${flag}`;
 }
 
 export function bindStaffStudentChrome() {
@@ -121,6 +130,16 @@ export function bindStaffStudentChrome() {
     state.notesOpen = false;
     state.staffPreviewView = '0';
     renderShell();
+  });
+  bindIssueFlags(document.getElementById('main'), {
+    onSaved: function() {
+      const home = state.staffStudentHome;
+      if (!home || !home.staffView) return;
+      callServer('getStaffStudentHome', home.email, home.cohort || state.cohortId, state.actingAs).then(function(fresh) {
+        state.staffStudentHome = fresh;
+        paintStudentPage(fresh);
+      }).catch(showError);
+    },
   });
 }
 

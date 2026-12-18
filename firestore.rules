@@ -87,6 +87,12 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Student issues are staff-only. The client SDK cannot read or write them.
+    // Cloud Functions use the Admin SDK and allow only supervisors and coordinators.
+    match /studentIssues/{issueId} {
+      allow read, write: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

@@ -1,6 +1,7 @@
 import { callServer, markSync, runMutation } from '../shared/api.js';
 import { showError, showSuccess } from '../shared/feedback.js';
 import { escapeHtml, hexColour, milestoneOwnerTag, textCompare } from '../shared/html.js';
+import { bindIssueFlags, issueFlagButton, mayShowIssueFlags } from '../shared/issueFlag.js';
 import { state } from '../shared/state.js';
 import {
   milestoneDescriptionText,
@@ -193,8 +194,15 @@ export function paintStudentJourney(home, host) {
   const heading = embedded
     ? '<h2>Milestones</h2>'
     : `<h1>${home.staffView ? escapeHtml(home.displayName) : 'Your journey'}</h1>`;
+  const flagStudent = mayShowIssueFlags(home) ? issueFlagButton({
+    studentEmail: home.email,
+    studentName: home.displayName,
+    cohortId: home.cohort,
+    title: home.displayName,
+    label: 'Flag student',
+  }) : '';
   main.innerHTML = `<section class="journey">
-    <div class="journey-head"><div><p class="eyebrow">Extended Essay</p>${heading}</div><p class="journey-score"><strong>${doneCount}</strong> of ${total} done</p></div>
+    <div class="journey-head"><div><p class="eyebrow">Extended Essay</p>${heading}</div><div class="journey-score"><p><strong>${doneCount}</strong> of ${total} done</p>${flagStudent}</div></div>
     <div class="journey-bar" role="img" aria-label="${doneCount} of ${total} milestones done"><span style="width:${percent}%"></span></div>
     <ol class="journey-path">${phases.map(function(phase) {
       const phaseTemplates = templates.filter(function(template) { return milestonePhaseId(template, systemItemFor(home, template.milestoneId)) === phase.phaseId; });
@@ -222,6 +230,31 @@ export function paintStudentJourney(home, host) {
   });
 }
 
+function milestoneFlagChip(home, item, template) {
+  if (!mayShowIssueFlags(home)) return '';
+  const taskId = item && item.TaskId ? item.TaskId : '';
+  const milestoneId = template && template.milestoneId ? template.milestoneId : '';
+  const flagged = (home.issues || []).some(function(issue) {
+    if (!issue || !issue.active) return false;
+    if (taskId && issue.taskId === taskId) return true;
+    return !!(milestoneId && issue.milestoneId === milestoneId);
+  });
+  return flagged ? '<span class="chip bad">Flagged</span>' : '';
+}
+
+function milestoneFlagControl(home, item, template, title) {
+  if (!mayShowIssueFlags(home)) return '';
+  return issueFlagButton({
+    studentEmail: home.email,
+    studentName: home.displayName,
+    cohortId: home.cohort,
+    taskId: item && item.TaskId ? item.TaskId : '',
+    milestoneId: template && template.milestoneId ? template.milestoneId : '',
+    title: title,
+    label: 'Flag',
+  });
+}
+
 export function journeyHereCard(home, current, phaseTitle, zoom, currentPhaseId) {
   if (!current || !current.template) return `<section class="here-card"><p class="eyebrow">All caught up</p><h2>The official milestones are complete</h2><p>${home.canWriteTodos === false ? 'Nothing is waiting on you.' : 'Add a to-do if something still needs your attention.'}</p></section>`;
   if (zoom !== 'all' && zoom !== currentPhaseId) return '';
@@ -234,9 +267,10 @@ export function journeyHereCard(home, current, phaseTitle, zoom, currentPhaseId)
   const actions = journeyActions(item, current.template, home);
   const check = journeyCheck(item, 'Mark ' + shownTitle + ' done', canCheck, current.template.milestoneId);
   const edit = milestoneEditButton(home, item, shownTitle, current.template);
+  const flag = milestoneFlagControl(home, item, current.template, shownTitle);
   const key = 'milestone:' + current.template.milestoneId;
   const expanded = !!state.journeyExpanded[key];
-  return `<section class="here-card" data-journey-disclosure data-task-id="${item ? escapeHtml(item.TaskId) : ''}" data-milestone-id="${escapeHtml(current.template.milestoneId || '')}"><p class="eyebrow">You are here · ${escapeHtml(title)}</p><div class="step-top">${check}<h2 class="journey-step-heading"><button type="button" class="journey-step-toggle" data-journey-toggle="${escapeHtml(key)}" aria-expanded="${expanded}"><span class="journey-step-title">${escapeHtml(shownTitle)} ${milestoneOwnerTag(current.template.mOwner)}${due ? ' · ' + escapeHtml(due) : ''}</span><span class="journey-step-chevron" aria-hidden="true"></span></button></h2></div><div data-journey-details${expanded ? '' : ' hidden'}><p>${escapeHtml(milestoneDescriptionText(current.template, item) || 'This is your next step.')}</p><div class="step-actions">${actions || `<span class="chip">${escapeHtml(milestoneStatusText(home, item, current.template))}</span>`}${edit}</div></div></section>`;
+  return `<section class="here-card" data-journey-disclosure data-task-id="${item ? escapeHtml(item.TaskId) : ''}" data-milestone-id="${escapeHtml(current.template.milestoneId || '')}"><p class="eyebrow">You are here · ${escapeHtml(title)}</p><div class="step-top">${check}<h2 class="journey-step-heading"><button type="button" class="journey-step-toggle" data-journey-toggle="${escapeHtml(key)}" aria-expanded="${expanded}"><span class="journey-step-title">${escapeHtml(shownTitle)} ${milestoneOwnerTag(current.template.mOwner)}${due ? ' · ' + escapeHtml(due) : ''}</span><span class="journey-step-chevron" aria-hidden="true"></span></button></h2></div><div data-journey-details${expanded ? '' : ' hidden'}><p>${escapeHtml(milestoneDescriptionText(current.template, item) || 'This is your next step.')}</p><div class="step-actions">${actions || `<span class="chip">${escapeHtml(milestoneStatusText(home, item, current.template))}</span>`}${milestoneFlagChip(home, item, current.template)}${flag}${edit}</div></div></section>`;
 }
 
 export function renderJourneyPhase(home, phase, phaseTitle, current, zoom, currentPhaseId) {
@@ -298,9 +332,10 @@ export function renderJourneyMilestone(home, template, item, current) {
   const closed = template.type === 'form' && item && item.formOpen === false ? ' · Form closed' : '';
   const check = journeyCheck(item, 'Mark ' + title + ' done', canAct, template.milestoneId);
   const edit = milestoneEditButton(home, item, title, template);
+  const flag = milestoneFlagControl(home, item, template, title);
   const key = 'milestone:' + template.milestoneId;
   const expanded = !!state.journeyExpanded[key];
-  return `<li class="step ${status === 'Completed' ? 'done' : ''} ${isHere ? 'here' : ''}" data-journey-disclosure data-task-id="${item ? escapeHtml(item.TaskId) : ''}" data-milestone-id="${escapeHtml(template.milestoneId || '')}" data-creator-type="System">${check}<div><h3 class="journey-step-heading"><button type="button" class="journey-step-toggle" data-journey-toggle="${escapeHtml(key)}" aria-expanded="${expanded}"><span class="journey-step-title">${escapeHtml(title)} ${milestoneOwnerTag(template.mOwner)}</span><span class="muted">${escapeHtml(milestoneKind(template))}${due ? ' · ' + escapeHtml(due) : ''}${closed}</span><span class="journey-step-chevron" aria-hidden="true"></span></button></h3><div data-journey-details${expanded ? '' : ' hidden'}><p class="muted">${escapeHtml(milestoneDescriptionText(template, item))}</p>${item && item.returnedComment ? `<p class="notice">Returned: ${escapeHtml(item.returnedComment)}</p>` : ''}<div class="step-actions"><span class="muted">${escapeHtml(milestoneStatusText(home, item, template))}</span>${canAct ? journeyActions(item, template, home) : ''}${edit}</div></div></div></li>`;
+  return `<li class="step ${status === 'Completed' ? 'done' : ''} ${isHere ? 'here' : ''}" data-journey-disclosure data-task-id="${item ? escapeHtml(item.TaskId) : ''}" data-milestone-id="${escapeHtml(template.milestoneId || '')}" data-creator-type="System">${check}<div><h3 class="journey-step-heading"><button type="button" class="journey-step-toggle" data-journey-toggle="${escapeHtml(key)}" aria-expanded="${expanded}"><span class="journey-step-title">${escapeHtml(title)} ${milestoneOwnerTag(template.mOwner)}</span><span class="muted">${escapeHtml(milestoneKind(template))}${due ? ' · ' + escapeHtml(due) : ''}${closed}</span><span class="journey-step-chevron" aria-hidden="true"></span></button></h3><div data-journey-details${expanded ? '' : ' hidden'}><p class="muted">${escapeHtml(milestoneDescriptionText(template, item))}</p>${item && item.returnedComment ? `<p class="notice">Returned: ${escapeHtml(item.returnedComment)}</p>` : ''}<div class="step-actions"><span class="muted">${escapeHtml(milestoneStatusText(home, item, template))}</span>${milestoneFlagChip(home, item, template)}${canAct ? journeyActions(item, template, home) : ''}${flag}${edit}</div></div></div></li>`;
 }
 
 export function renderJourneyTodo(item) {
@@ -492,6 +527,17 @@ export function bindJourney(main, home, currentPhaseId) {
         showError(error);
       });
     });
+  });
+  bindIssueFlags(main, {
+    studentEmail: home.email,
+    cohortId: home.cohort,
+    onSaved: function() {
+      if (!home.staffView) return;
+      callServer('getStaffStudentHome', home.email, home.cohort || state.cohortId, state.actingAs).then(function(fresh) {
+        state.staffStudentHome = fresh;
+        paintHere(fresh);
+      }).catch(showError);
+    },
   });
   main.querySelectorAll('.add-todo').forEach(function(box) {
     const open = box.querySelector('.add-todo-open');

@@ -1,4 +1,5 @@
 import { escapeHtml } from '../shared/html.js';
+import { issueFlagButton } from '../shared/issueFlag.js';
 
 export function sameRemainingPreview(original, current, processedIds) {
   const processed = new Set(processedIds);
@@ -13,7 +14,14 @@ export function milestoneManagementPreviewMarkup(preview) {
   const other = excluded.filter(function(row) { return row.reason !== 'legacy'; });
   const students = new Set(rows.map(function(row) { return row.canonicalStudentId || row.studentId || row.taskId; })).size;
   const table = rows.length ? `<div class="table-wrap milestone-management-table"><table><thead><tr><th>Select</th><th>Student</th><th>Status</th><th>Task type</th></tr></thead><tbody>${rows.map(function(row) {
-    return `<tr><td><input type="checkbox" data-management-task="${escapeHtml(row.taskId)}" checked aria-label="Select assignment for ${escapeHtml(row.studentName)}"></td><td>${escapeHtml(row.studentName)}<br><span class="muted">${escapeHtml(row.studentId)}</span></td><td>${escapeHtml(row.status)}</td><td>${escapeHtml(row.creator || 'Unknown')}</td></tr>`;
+    const flag = issueFlagButton({
+      studentEmail: row.canonicalStudentId || row.studentId,
+      studentName: row.studentName,
+      taskId: row.taskId,
+      title: row.studentName,
+      label: 'Flag',
+    });
+    return `<tr><td><input type="checkbox" data-management-task="${escapeHtml(row.taskId)}" checked aria-label="Select assignment for ${escapeHtml(row.studentName)}"></td><td>${escapeHtml(row.studentName)}<br><span class="muted">${escapeHtml(row.studentId)}</span>${flag}</td><td>${escapeHtml(row.status)}</td><td>${escapeHtml(row.creator || 'Unknown')}</td></tr>`;
   }).join('')}</tbody></table></div>` : '<p class="muted">No cohort-tagged assignments.</p>';
   const excludedMarkup = function(items, label) {
     return items.length ? `<details><summary>${items.length} ${label}</summary><ul>${items.map(function(row) {

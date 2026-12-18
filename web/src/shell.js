@@ -193,6 +193,7 @@ const chunkLoaders = {
   coordinator: function() { return import('./admin/coordinator.js'); },
   resources: function() { return import('./shared/resources.js'); },
   notes: function() { return import('./staff/notes.js'); },
+  issues: function() { return import('./staff/issues.js'); },
   studentViews: function() { return import('./student/views.js'); },
   staff: function() { return import('./staff/students.js'); },
 };
@@ -222,6 +223,7 @@ function sectionChunk(section, student) {
   if (section === 'resources') return 'resources';
   if (section === 'my-ee' || section === 'document' || section === 'journey' || section === 'supervisor') return 'studentViews';
   if (section === 'notes') return 'notes';
+  if (section === 'issues') return 'issues';
   return student ? 'studentViews' : 'staff';
 }
 
@@ -232,6 +234,7 @@ function paintSection(mod) {
   else if (state.section === 'resources') mod.renderResources();
   else if (state.section === 'my-ee' || state.section === 'document' || state.section === 'journey' || state.section === 'supervisor') mod.renderStudentSection();
   else if (state.section === 'notes') mod.renderStaffNotes();
+  else if (state.section === 'issues') mod.renderStaffIssues();
   else if (student) mod.renderStudentSection();
   else mod.renderStaffHome();
 }
