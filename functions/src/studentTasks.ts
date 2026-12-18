@@ -1,5 +1,5 @@
 import { requireCohort } from './roster';
-import { adminSchema, COLLECTIONS, fieldConfig, tableHeaders, validateRecordFields } from './schema';
+import { adminSchema, COLLECTIONS, fieldConfig, omitReadOnlyFields, tableHeaders, validateRecordFields } from './schema';
 import { App, audited, requireAdmin } from './session';
 import { dateOnlyValue, Doc, HubError, normalizeEmail, nowIso, parseActionDate, serializeDateOnly, shortId, text } from './util';
 
@@ -36,7 +36,7 @@ export async function saveStudentTask(app: App, cohortId: unknown, record: Doc, 
     const existing = keyName ? await app.store.get(COLLECTIONS.studentActionItems, keyName) : null;
     if (keyName && !existing) throw new HubError('Record no longer exists. Refresh and try again.');
     if (existing && text(existing.cohortId) !== cohort.id) throw new HubError('This task belongs to another cohort.');
-    const values = { ...(record || {}) };
+    const values = omitReadOnlyFields('studentActionItems', { ...(record || {}) });
     const taskId = existing ? text(existing.TaskId) : shortId('ACT_');
     values.TaskId = taskId;
     values.cohortId = cohort.id;

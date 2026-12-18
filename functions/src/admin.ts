@@ -3,7 +3,7 @@ import { validatePhasePrerequisites } from './phaseRules';
 import { setCohortMilestoneAnchor } from './cohortPathway';
 import { AnchorMode, reanchorMilestones } from './pathwayPlan';
 import { listCohorts, placementFromMember, requireCohort } from './roster';
-import { adminSchema, cohortSheetName, COLLECTIONS, docIdFor, fieldConfig, normalizePhaseColor, staffHasAdminAccess, tableConfig, tableHeaders, tableKey, validateRecordFields } from './schema';
+import { adminSchema, cohortSheetName, COLLECTIONS, docIdFor, fieldConfig, normalizePhaseColor, omitReadOnlyFields, staffHasAdminAccess, tableConfig, tableHeaders, tableKey, validateRecordFields } from './schema';
 import { App, audited, requireAdmin } from './session';
 import { assertSafeResourceHtml } from './formsPure';
 import { canonicalStudentEmail, canonicalStudentNumber, presentStoredIdentifiers, STUDENT_EMAIL_FIELD, STUDENT_NUMBER_FIELD, syncStudentUserFromMember, writeStudentIdentifiers } from './studentIdentity';
@@ -31,6 +31,20 @@ function coerce(entity: string, values: Doc) {
     if (field.type === 'checkbox') values[field.name] = toBoolean(value);
   });
   return values;
+}
+
+function publishedSubjectFields(member: Doc): Doc {
+  const fields: Doc = { subject: text(member.subject) };
+  if (Object.prototype.hasOwnProperty.call(member, 'interdisciplinary') || Object.prototype.hasOwnProperty.call(member, 'Interdisciplinary')) {
+    const flag = Object.prototype.hasOwnProperty.call(member, 'interdisciplinary') ? member.interdisciplinary : member.Interdisciplinary;
+    fields.interdisciplinary = toBoolean(flag);
+  }
+  if (Object.prototype.hasOwnProperty.call(member, 'interdisciplinarySubject') || Object.prototype.hasOwnProperty.call(member, 'InterdisciplinarySubject')) {
+    fields.interdisciplinarySubject = Object.prototype.hasOwnProperty.call(member, 'interdisciplinarySubject')
+      ? text(member.interdisciplinarySubject)
+      : text(member.InterdisciplinarySubject);
+  }
+  return fields;
 }
 
 async function phases(app: App) {
@@ -97,7 +111,7 @@ export async function saveAdminRecord(app: App, entity: string, record: Doc, ori
   if (entity === 'cohortMembers') throw new HubError('Use the cohort student editor.');
   const keyName = originalKey ? text(originalKey) : '';
   if (entity === 'cohorts') return saveCohort(app, user.email, record || {}, keyName);
-  const values = coerce(entity, { ...(record || {}) });
+  const values = omitReadOnlyFields(entity, coerce(entity, { ...(record || {}) }));
   if (entity === 'studentUsers') {
     values.StudentId = normalizeEmail(values.StudentId);
     values[STUDENT_EMAIL_FIELD] = canonicalStudentEmail(values);
@@ -205,17 +219,19 @@ async function saveCohort(app: App, _actor: string, record: Doc, originalKey: st
   return audited(app, user, originalKey ? 'UPDATE_COHORT' : 'CREATE_COHORT', { cohort: cohortId }, async () => {
     const existing = await app.store.get(COLLECTIONS.cohorts, cohortId);
     if (!originalKey && existing) throw new HubError('This cohort already exists.');
-    await app.store.set(COLLECTIONS.cohorts, cohortId, {
+    const stored: Doc = {
+      ...(existing || {}),
       Cohort: cohortId,
       SheetName: sheetName,
       Status: text(values.Status) || 'Active',
-      DriveRootFolderId: existing ? text(existing.DriveRootFolderId) : '',
-      FolderPrefix: existing ? driveNamePart(existing.FolderPrefix) : '',
-      FolderSuffix: existing ? driveNamePart(existing.FolderSuffix) : '',
-      EEDocTemplateId: existing ? text(existing.EEDocTemplateId) : '',
-      PlanAnchor: existing ? text(existing.PlanAnchor) : '',
-      PathwaySeeded: existing ? toBoolean(existing.PathwaySeeded) : false,
-    });
+    };
+    stored.DriveRootFolderId = existing ? text(existing.DriveRootFolderId) : '';
+    stored.FolderPrefix = existing ? driveNamePart(existing.FolderPrefix) : '';
+    stored.FolderSuffix = existing ? driveNamePart(existing.FolderSuffix) : '';
+    stored.EEDocTemplateId = existing ? text(existing.EEDocTemplateId) : '';
+    stored.PlanAnchor = existing ? text(existing.PlanAnchor) : '';
+    stored.PathwaySeeded = existing ? toBoolean(existing.PathwaySeeded) : false;
+    await app.store.set(COLLECTIONS.cohorts, cohortId, stored);
     return { key: cohortId };
   });
 }
@@ -265,7 +281,7 @@ export async function saveCohortMember(app: App, cohortId: unknown, record: Doc,
   const user = await requireAdmin(app, 'SAVE_COHORT_MEMBER');
   const cohort = text(cohortId);
   await requireCohort(app, cohort, true);
-  const values = coerce('cohortMembers', { ...(record || {}) });
+  const values = omitReadOnlyFields('cohortMembers', coerce('cohortMembers', { ...(record || {}) }));
   const original = text(originalStudentId);
   values.StudentId = normalizeEmail(values.StudentId);
   writeStudentIdentifiers(values);
@@ -310,7 +326,7 @@ export async function importCohortMembers(app: App, cohortId: unknown, records: 
     existingRows.forEach((row) => { const id = normalizeEmail(row.StudentId); if (id) existing[id] = true; });
     const seen: Record<string, boolean> = {};
     for (const record of records) {
-      const values = coerce('cohortMembers', { ...(record || {}) });
+      const values = omitReadOnlyFields('cohortMembers', coerce('cohortMembers', { ...(record || {}) }));
       const studentId = normalizeEmail(values.StudentId);
       values.StudentId = studentId;
       writeStudentIdentifiers(values);
@@ -354,14 +370,20 @@ export async function createStudentUsersFromCohort(app: App, cohortId: unknown, 
         [STUDENT_EMAIL_FIELD]: canonicalStudentEmail(member),
       };
       const existing = await app.store.get(COLLECTIONS.studentUsers, studentId);
-      const subject = text(member.subject);
+      const published = publishedSubjectFields(member);
       if (existing) {
         const next = writeStudentIdentifiers({
           ...existing,
           StudentId: studentId,
           ...identifiers,
         });
-        if (!text(next.subject) && subject) next.subject = subject;
+        if (!text(next.subject) && text(published.subject)) next.subject = published.subject;
+        if (!Object.prototype.hasOwnProperty.call(next, 'interdisciplinary') && Object.prototype.hasOwnProperty.call(published, 'interdisciplinary')) {
+          next.interdisciplinary = published.interdisciplinary;
+        }
+        if (!text(next.interdisciplinarySubject) && text(published.interdisciplinarySubject)) {
+          next.interdisciplinarySubject = published.interdisciplinarySubject;
+        }
         await app.store.set(COLLECTIONS.studentUsers, studentId, next);
         alreadyExists += 1;
         continue;
@@ -372,7 +394,7 @@ export async function createStudentUsersFromCohort(app: App, cohortId: unknown, 
         Cohort: cohort,
         ...identifiers,
         parentEmail: text(member['Family Email']),
-        subject,
+        ...published,
       });
       created += 1;
     }

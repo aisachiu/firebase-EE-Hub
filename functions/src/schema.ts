@@ -23,6 +23,8 @@ export interface FieldDef {
   validator?: string;
   generated?: boolean;
   serverDerived?: boolean;
+  /** Admin editors omit this field, and record saves leave the stored value in place. */
+  readOnly?: boolean;
 }
 
 export interface TableDef {
@@ -39,10 +41,10 @@ export const APP_TABLES: Record<string, TableDef> = {
       { name: 'Cohort', type: 'text', required: true, key: true },
       { name: 'SheetName', type: 'text', editable: false },
       { name: 'Status', type: 'select', options: ['Active', 'Inactive'] },
-      { name: 'DriveRootFolderId', type: 'text', editable: false, table: false, form: false },
-      { name: 'FolderPrefix', type: 'text', editable: false, table: false, form: false },
-      { name: 'FolderSuffix', type: 'text', editable: false, table: false, form: false },
-      { name: 'EEDocTemplateId', type: 'text', editable: false, table: false, form: false },
+      { name: 'DriveRootFolderId', type: 'text', editable: false, readOnly: true, table: false, form: false },
+      { name: 'FolderPrefix', type: 'text', editable: false, readOnly: true, table: false, form: false },
+      { name: 'FolderSuffix', type: 'text', editable: false, readOnly: true, table: false, form: false },
+      { name: 'EEDocTemplateId', type: 'text', editable: false, readOnly: true, table: false, form: false },
     ],
   },
   milestoneTemplates: {
@@ -80,9 +82,9 @@ export const APP_TABLES: Record<string, TableDef> = {
       { name: 'Student Number', type: 'text', validator: 'studentNumber', label: 'Student Number' },
       { name: 'Student Email', type: 'email', validator: 'email', label: 'Student Email' },
       { name: 'parentEmail', type: 'email' },
-      { name: 'subject', type: 'text', label: 'EE subject', table: false, form: false },
-      { name: 'interdisciplinary', type: 'checkbox', label: 'Interdisciplinary EE', table: false, form: false },
-      { name: 'interdisciplinarySubject', type: 'text', label: 'Second subject', table: false, form: false },
+      { name: 'subject', type: 'text', label: 'EE subject', table: false },
+      { name: 'interdisciplinary', type: 'checkbox', label: 'Interdisciplinary EE', table: false },
+      { name: 'interdisciplinarySubject', type: 'text', label: 'Second subject', table: false },
     ],
   },
   staffUsers: {
@@ -162,9 +164,9 @@ export const APP_TABLES: Record<string, TableDef> = {
       { name: 'Year Group', type: 'number', required: true, validator: 'yearGroup' },
       { name: 'Anchor_Date', type: 'date', table: false },
       { name: 'supervisorId', type: 'email' },
-      { name: 'subject', type: 'text' },
-      { name: 'interdisciplinary', type: 'checkbox', label: 'Interdisciplinary EE', table: false, form: false },
-      { name: 'interdisciplinarySubject', type: 'text', label: 'Second subject', table: false, form: false },
+      { name: 'subject', type: 'text', label: 'EE subject' },
+      { name: 'interdisciplinary', type: 'checkbox', label: 'Interdisciplinary EE', table: false },
+      { name: 'interdisciplinarySubject', type: 'text', label: 'Second subject', table: false },
       { name: 'latestMilestone', type: 'text' },
       { name: 'EEFolder', type: 'text', table: false },
       { name: 'EEDoc', type: 'text', table: false },
@@ -177,8 +179,8 @@ export const APP_TABLES: Record<string, TableDef> = {
     sheet: 'STUDENT_ACTION_ITEMS',
     internal: true,
     fields: [
-      { name: 'TaskId', type: 'text', required: true, key: true, generated: true, form: false, table: false },
-      { name: 'cohortId', type: 'text', form: false, table: false },
+      { name: 'TaskId', type: 'text', required: true, key: true, generated: true, readOnly: true, serverDerived: true, form: false, table: false },
+      { name: 'cohortId', type: 'text', readOnly: true, serverDerived: true, form: false, table: false },
       { name: 'StudentId', type: 'email', required: true, validator: 'email', label: 'Student' },
       { name: 'CreatorType', type: 'select', required: true, options: ['System', 'Supervisor', 'Student'], label: 'Creator' },
       { name: 'TemplateId', type: 'text', label: 'Milestone' },
@@ -188,9 +190,9 @@ export const APP_TABLES: Record<string, TableDef> = {
       { name: 'DueDate', type: 'date', label: 'Due date' },
       { name: 'DueTime', type: 'time', label: 'Due time (Hong Kong)' },
       { name: 'Status', type: 'select', required: true, options: ['Pending', 'In Progress', 'Completed'], defaultValue: 'Pending' },
-      { name: 'LastUpdated', type: 'datetime', required: true, form: false, label: 'Updated' },
-      { name: 'CreatedBy', type: 'email', validator: 'email', form: false, table: false },
-      { name: 'UpdatedBy', type: 'email', validator: 'email', form: false, table: false },
+      { name: 'LastUpdated', type: 'datetime', required: true, readOnly: true, serverDerived: true, form: false, label: 'Updated' },
+      { name: 'CreatedBy', type: 'email', validator: 'email', readOnly: true, serverDerived: true, form: false, table: false },
+      { name: 'UpdatedBy', type: 'email', validator: 'email', readOnly: true, serverDerived: true, form: false, table: false },
     ],
   },
   auditLogs: {
@@ -348,6 +350,20 @@ export function tableKey(entity: string): string {
 
 export function fieldConfig(entity: string, fieldName: string): FieldDef | null {
   return tableFields(entity).find((field) => field.name === fieldName) || null;
+}
+
+/** Admin editors show a schema field unless it is explicitly read-only. `form: false` alone does not hide it. */
+export function isAdminEditorField(field: FieldDef): boolean {
+  return field.readOnly !== true;
+}
+
+/** Remove read-only schema keys so a form payload cannot replace stored values the editor does not show. */
+export function omitReadOnlyFields(entity: string, values: Record<string, any>): Record<string, any> {
+  const next = { ...values };
+  tableFields(entity).forEach((field) => {
+    if (field.readOnly) delete next[field.name];
+  });
+  return next;
 }
 
 export function tableHeaders(entity: string): string[] {

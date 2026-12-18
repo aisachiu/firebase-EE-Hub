@@ -374,7 +374,7 @@ export function openEditor(record, preserve) {
   const title = entity === 'cohortMembers'
     ? (editing ? ('Edit ' + (studentName || 'student')) : 'Add student')
     : (editing ? 'Edit ' + noun : 'Add ' + noun);
-  const formFields = fields.filter(function(field) { return field.form !== false; }).map(function(field) {
+  const formFields = adminEditorFields(fields).map(function(field) {
     return fieldMarkup(field, source ? source[field.name] : undefined, editing);
   }).join('');
   const formMarkup = `${entity === 'studentUsers' && !editing ? '<div id="cohort-import"></div>' : ''}
@@ -398,6 +398,13 @@ export function openEditor(record, preserve) {
   });
   document.getElementById('cancel-edit').addEventListener('click', closeAdminDialog);
   if (entity === 'studentUsers' && !editing) renderCohortImport();
+}
+
+const RESOURCE_EDITOR_FIELDS = ['Resource ID', 'Title', 'Category', 'Description', 'URL', 'Slug', 'Audience', 'Sort Order', 'Body Format', 'Published', 'Body'];
+
+/** Schema fields appear in an admin editor unless they are explicitly read-only. */
+export function adminEditorFields(fields) {
+  return (fields || []).filter(function(field) { return field && field.readOnly !== true; });
 }
 
 export function openResourceEditor(record, preserve) {
@@ -427,6 +434,7 @@ export function openResourceEditor(record, preserve) {
       }).join('')}</select></div>
       <label class="field check"><input type="checkbox" data-field="Published" ${toBoolean(source && source.Published) ? 'checked' : ''}> Published</label>
       <div class="field wide"><label>Body</label><textarea data-field="Body">${escapeHtml(value('Body', ''))}</textarea></div>
+      ${extraResourceEditorFields(source, editing)}
     </div>
     <label class="field check"><input type="checkbox" id="live-preview" checked> Live preview</label>
     <p class="notice error" id="resource-save-error" hidden></p></div>
@@ -454,6 +462,15 @@ export function openResourceEditor(record, preserve) {
   form.addEventListener('change', paintResourcePreview);
   if (live) live.addEventListener('change', paintResourcePreview);
   paintResourcePreview();
+}
+
+function extraResourceEditorFields(source, editing) {
+  const fields = state.adminData && state.adminData.schema && state.adminData.schema.fields ? state.adminData.schema.fields : [];
+  return adminEditorFields(fields).filter(function(field) {
+    return RESOURCE_EDITOR_FIELDS.indexOf(field.name) < 0;
+  }).map(function(field) {
+    return fieldMarkup(field, source ? source[field.name] : undefined, editing);
+  }).join('');
 }
 
 export function fieldMarkup(field, value, editing) {
@@ -529,6 +546,9 @@ export function renderCohortImport() {
         setField('Student Number', member['Student Number'] || member['Student ID'] || '');
         setField('Student Email', member['Student Email'] || '');
         setField('parentEmail', member['Family Email']);
+        setField('subject', member.subject);
+        setField('interdisciplinary', member.interdisciplinary);
+        setField('interdisciplinarySubject', member.interdisciplinarySubject);
       };
     }).catch(showError);
   });
@@ -536,7 +556,9 @@ export function renderCohortImport() {
 
 export function setField(name, value) {
   const input = document.querySelector(`[data-field="${cssEscape(name)}"]`);
-  if (input && !input.disabled) input.value = value || '';
+  if (!input || input.disabled) return;
+  if (input.type === 'checkbox') input.checked = toBoolean(value);
+  else input.value = value || '';
 }
 
 export function saveForm(event) {
